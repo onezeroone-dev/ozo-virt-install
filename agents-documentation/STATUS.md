@@ -38,3 +38,4 @@ None.
   `https://repositories.onezeroone.dev/ks/almalinux-10.0-minimal.cfg`, which is
   not a file in `ozo-kickstart-library` (closest: `ozo-almalinux-10-guest-ks.cfg`).
 - Should the tool support file-backed disks (qcow2), or only block devices as now?
+- **Linux lab VM (forthcoming):** the human plans to set up a Hyper-V VM running Linny's recommended distribution, as a place to build, lint and test Linux work, much like the Windows lab VMs. Before relying on it, check with the human whether it's available. (Noted 2026-12-04.)
