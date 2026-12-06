@@ -5,22 +5,34 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 
 ## Environment and commands
 
-- **No automated tests exist.** There is no test command yet; PLAN.md M4 proposes one. **Verified** (2026-12-04): no test files.
+- **Tests** (since 1.1.0, 2026-12-06). **Verified** 2026-12-06 on the OZO Linux Lab (Debian 13 and AlmaLinux 10):
+  - Unit (stubs, no KVM, no root; needs bats with bats-support and bats-assert, and shellcheck): `bats tests/unit/` (54 tests, includes shellcheck of both scripts and the example config). The WSL distros have no bats (2026-12-06), so run it on a lab VM: `sh ~/Git/Orchestrator/claude/labs/ozo-lab-sync.sh ~/Git/Orchestrator/ozo-virt-install ozo-lab-debian13` then `ssh ozo-lab-debian13 'cd /root/work/ozo-virt-install && bats tests/unit/'`.
+  - Live KVM (only when asked; root, /dev/kvm, internet): `OZO_VI_INTEGRATION=1 bats tests/integration/live-kvm.bats` on `ozo-lab-alma10`. Creates `ozotest-vi-guest1` on a loop device over a sparse 24 GiB file in `/var/lib/libvirt/images/ozotest-vi/`, checks the name-clash and shared-disk refusals, and removes everything. `OZO_VI_FULL_INSTALL=1` also waits for the kickstart install to finish; `OZO_VI_KEEP=1` leaves the guest. Don't sync the repo to the VM while it runs (the sync replaces the work directory).
+  - Package (only when asked; podman): `OZO_VI_INTEGRATION=1 bash tests/integration/package-test.sh /path/to/1.0.1-tree` builds with `ozo-rpmbuild.sh` (unsigned), rpmlints, installs 1.0.1, upgrades, erases and reinstalls in `almalinux:9` and `almalinux:10` containers. Make the old tree with `git archive <1.0.1 commit> | ssh ozo-lab-alma10 'mkdir -p /root/work/ozo-virt-install-old && tar -x -C /root/work/ozo-virt-install-old'`.
 - Run: `sudo /usr/sbin/ozo-virt-install.sh /etc/ozo-virt-install.conf.d/<guest>.conf` on a KVM host with `libvirt`, `libvirt-client` and `virt-install` installed and `libvirtd` running. Output goes to syslog with tag `OZO Virt-Install`, facility `local0` (read it with `journalctl -t "OZO Virt-Install"`). **Verified**: README and script.
-- Build: on the build host, `bash ozo-rpmbuild.sh` from the repo root (tars the script and example config into `/srv/rpmbuild/SOURCES`, then rpmlint, rpmbuild, sign). **Verified**: script text (not run).
-- The Windows workstation and its WSL Debian 13 instance have no `shellcheck`, `bats`, `rpmlint`, `docker` or `podman`. **Verified** (2026-12-04).
+- Build: on the build host, `bash ozo-rpmbuild.sh` from the repo root or an extracted release tarball (tars the script, example config, LICENSE, README.md and CHANGELOG.md into `/srv/rpmbuild/SOURCES`, then rpmlint, rpmbuild, sign; exit 1 on any failure). Test builds: `OZO_RPMBUILD_TOPDIR=<dir> OZO_RPMBUILD_NOSIGN=1 bash ozo-rpmbuild.sh`. **Verified** 2026-12-06 in `almalinux:9` and `almalinux:10` containers (unsigned; signing on the real build hosts not run).
+- The Windows workstation's WSL distros have no `bats` (WSL AlmaLinux-10 has `shellcheck`). **Verified** 2026-12-06. Use the lab VMs.
 
 ## Architecture and key facts
 
-- The script is Bash (`#!/bin/bash`), version 1.0.1, licensed GPL-2.0 (LICENSE file). **Verified**.
-- Flow: `ozo-virt-install-validate-configuration` sources the config file (so the config is executed as root), checks the 13 required variables, that `VM_DISK` is a block device, that `virsh`, `virt-install` and `systemctl` exist, and starts `libvirtd` if needed; then `virt-install` runs with `--location`, a kickstart via `inst.ks=`, a static IP via the `ip=` boot argument, serial console and `--noautoconsole`; then `virsh autostart`. **Verified**: script lines 31-166.
+- The script is Bash (`#!/bin/bash`), version 1.1.0, licensed GPL-2.0-only (LICENSE file). It has a `main` guard, so tests can source it. Exit codes 0 and 1. **Verified**.
+- Flow (1.1.0): warn if the config isn't root-owned or is group/other-writable; source it (with `set +u`); check the 13 required variables, then validate their values (strict patterns, VI-5) and warn on plain-HTTP sources; `VM_DISK` must be a block device; `virsh`, `virt-install`, `systemctl`, `lsblk`, `logger` must exist; libvirt must answer `virsh version` (else start `virtqemud.socket` on a modular host, `libvirtd` otherwise); refuse an existing guest name or an unreadable guest list; refuse an in-use disk; then `virt-install` (argument array) with `--location`, `inst.ks=`, a static `ip=`, serial console, `--noautoconsole`, plus `--cpu`/`--osinfo` if `VM_CPU`/`VM_OSINFO` are set; then `virsh autostart`. On failure, remove the guest only if this run defined it. **Verified** by unit tests and the live test.
+- Optional settings: `VM_MAC`, `VM_CPU` (1.1.0), `VM_OSINFO` (1.1.0). Unset means the 1.0.1 behaviour. **Verified**: tests.
 - Only block-device disks are supported (`[[ ! -b "${VM_DISK}" ]]`). **Verified**: line 65.
-- The RPM installs `/usr/sbin/ozo-virt-install.sh` (0700) and `/etc/ozo-virt-install.conf.d/ozo-virt-install-guest-example.conf` (0644). `Requires: bash` only. **Verified**: spec.
-- The example config points `OS_KICKSTART` at `https://repositories.onezeroone.dev/ks/almalinux-10.0-minimal.cfg` and `OS_LOCATION` at plain-HTTP `http://repo.almalinux.org/almalinux/10/BaseOS/x86_64/os/`. **Verified**: example config. That kickstart name isn't in `ozo-kickstart-library`. **Verified**: file list of that repo.
+- The RPM (1.1.0) installs `/usr/sbin/ozo-virt-install.sh` (0700), owns `/etc/ozo-virt-install.conf.d` (0750) and ships the example there as `%config(noreplace)`, plus `%license LICENSE` and `%doc README.md CHANGELOG.md`. Requires `bash`, `coreutils`, `/usr/bin/virsh`, `systemd`, `util-linux`, `virt-install`; Recommends `libvirt-daemon-kvm`. **Verified**: package test.
+- 1.0.1's example `OS_KICKSTART` (`.../ks/almalinux-10.0-minimal.cfg`) returns **404** (GET, 2026-12-06), so installs from that example could never have completed. `.../ks/ozo-almalinux-10-guest-ks.cfg` returns 200 and is byte-identical to `ozo-kickstart-library`'s file. The 1.1.0 example uses it, over HTTPS. **Verified**.
 
 ## Pitfalls and fixes
 
-- **Destroys an existing guest on name clash.** If `virt-install` fails for any reason, the else branch runs `virsh destroy ${VM_HOSTNAME}` and `virsh undefine ${VM_HOSTNAME}` (lines 155-157). When the failure is "name already in use", that stops and undefines the existing guest. **Inferred** from the script and `virt-install` behaviour; to be proved by a Bats test with stubs. Fix: check `virsh dominfo` before installing and refuse if the name exists; only clean up a domain this run created.
+The items below marked "(1.0.1)" are fixed in 1.1.0; see REVIEW-2026-12-06-CODE.md.
+
+- **virt-install 5.1 on EL10 can't detect AlmaLinux 10 from the BaseOS tree** and stops with "--osinfo/--os-variant OS name is required". **Verified** live 2026-12-06. Set `VM_OSINFO="almalinux10"`. virt-install 4.0+ makes the OS name mandatory, so EL9 hosts may hit it too.
+- **Starting `libvirtd` on a modular-daemon host stops `virtqemud`** (`virtqemud.service` has `Conflicts=libvirtd.service`). EL9/EL10 default to the modular daemons. **Verified** on the AlmaLinux 10 lab VM (unit files). 1.0.1 did exactly that whenever `libvirtd` was inactive.
+- **Nested KVM in the lab needs `VM_CPU="host-passthrough,disable=tsc-deadline"`** (see `claude/labs/ozo-linux-lab.md`). **Verified** 2026-12-06: the guest booted the installer with it.
+- `KVM_NETWORK` is a libvirt network name (`default`), not the bridge (`virbr0`); 1.0.1's example used `virbr0`. **Inferred** from virt-install's `--network network=` semantics; not run live with `virbr0`.
+- rpmlint on the built RPM reports deliberate errors for the 0700 script and 0750 directory, and on EL10 `incorrect-fsf-address` for the verbatim GPLv2 LICENSE (old FSF address). The package test allows exactly these. **Verified**.
+
+- (1.0.1) **Destroys an existing guest on name clash.** **Verified** 2026-12-06 by the unit test "REGRESSION VI-1" on 1.0.1. If `virt-install` fails for any reason, the else branch runs `virsh destroy ${VM_HOSTNAME}` and `virsh undefine ${VM_HOSTNAME}` (lines 155-157). When the failure is "name already in use", that stops and undefines the existing guest. **Inferred** from the script and `virt-install` behaviour; to be proved by a Bats test with stubs. Fix: check `virsh dominfo` before installing and refuse if the name exists; only clean up a domain this run created.
 - Line 67 calls `ozo-err`, which doesn't exist; a missing disk isn't logged (`RETURN=1` is still set). **Verified**: script text.
 - Line 109 logs `${1}` inside a function called with no arguments, so the message has an empty file name; it should use `${CONFIGURATION}`. **Verified**.
 - Line 176 sends all stdout and stderr of the run to `/dev/null`, so the `virsh list --all` output and the "To interact with your new VM" hint are never shown, and `virt-install` errors aren't captured in the log. **Verified**.
@@ -35,7 +47,8 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 
 ## Hypotheses to test
 
-- `virt-install` with an existing name exits non-zero before touching the guest, so the cleanup then harms it. **Hypothesis**: Bats with a stub `virt-install` that exits 1 and a stub `virsh` that records calls; assert `destroy` isn't called on a pre-existing name.
+- (Settled 2026-12-06: the name-clash cleanup bug is real; see Pitfalls.)
+- The kickstart's `network --bootproto=dhcp --hostname=almalinux` overrides `VM_IP` and `VM_HOSTNAME` in the installed guest. **Hypothesis**; check on a completed install (`virsh domifaddr`, or the guest's console).
 
 ## How `ozo-rpmbuild.sh` is used (the human, 2026-12-06)
 

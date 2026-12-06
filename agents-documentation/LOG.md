@@ -2,6 +2,14 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-06 (development cycle to 1.1.0)
+
+Agents: the consultant, Linny (PaulBlart's security review earlier the same day).
+
+- M2 review written (REVIEW-2026-12-06-CODE.md). Confirmed the destroy-existing-guest bug with a failing unit test; found two more must-fixes: 1.0.1 starts `libvirtd` on modular-daemon EL9/EL10 hosts, and virt-install 5.1 on EL10 can't create a guest from the example without `--osinfo`. The example's kickstart URL was a 404.
+- Wrote the test suite (54 unit tests; 33 fail on 1.0.1), live KVM tests on nested KVM in the OZO Linux Lab, and an EL9/EL10 container package test (install, upgrade from 1.0.1, erase).
+- Fixed everything confirmed, plus PaulBlart's VI-1, 2, 3, 5, 6, C-1, C-3 (VI-4 as a warning). Version 1.1.0: new optional `VM_CPU` and `VM_OSINFO` settings.
+
 ## 2026-12-05 (OZO Linux Lab ready)
 
 Agents: the consultant.

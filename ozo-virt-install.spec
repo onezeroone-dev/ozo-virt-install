@@ -1,34 +1,53 @@
 Name:      ozo-virt-install
-Version:   1.0.1
+Version:   1.1.0
 Release:   1%{?dist}
 Summary:   Assists with virtual server deployment using virt-install
 BuildArch: noarch
 
-License:   GPL
+License:   GPL-2.0-only
+URL:       https://github.com/onezeroone-dev/ozo-virt-install
 Source0:   %{name}-%{version}.tar.gz
 
 Requires:  bash
+Requires:  coreutils
+# virsh (libvirt-client); a file dependency, which rpmlint accepts
+Requires:  /usr/bin/virsh
+Requires:  systemd
+Requires:  util-linux
+Requires:  virt-install
+Recommends: libvirt-daemon-kvm
 
 %description
-This script assists with virtual server deployment using virt-install to define and start a guest (domain) on a Linux KVM host.
+This script assists with virtual server deployment using virt-install to
+define and start a guest (domain) on a Linux KVM host.
 
 %prep
 %setup -q
 
+%build
+# Nothing to build: the package is a shell script and an example configuration.
+
 %install
-rm -rf $RPM_BUILD_ROOT
-
-mkdir -p $RPM_BUILD_ROOT/etc/ozo-virt-install.conf.d
-cp ozo-virt-install-guest-example.conf $RPM_BUILD_ROOT/etc/ozo-virt-install.conf.d
-
-mkdir -p $RPM_BUILD_ROOT/usr/sbin
-cp ozo-virt-install.sh $RPM_BUILD_ROOT/usr/sbin
+install -D -p -m 0644 ozo-virt-install-guest-example.conf %{buildroot}%{_sysconfdir}/ozo-virt-install.conf.d/ozo-virt-install-guest-example.conf
+install -D -p -m 0700 ozo-virt-install.sh %{buildroot}%{_sbindir}/ozo-virt-install.sh
 
 %files
-%attr (0644,root,root) /etc/ozo-virt-install.conf.d/ozo-virt-install-guest-example.conf
-%attr (0700,root,root) /usr/sbin/ozo-virt-install.sh
+%license LICENSE
+%doc README.md CHANGELOG.md
+%dir %attr(0750,root,root) %{_sysconfdir}/ozo-virt-install.conf.d
+%config(noreplace) %attr(0644,root,root) %{_sysconfdir}/ozo-virt-install.conf.d/ozo-virt-install-guest-example.conf
+%attr(0700,root,root) %{_sbindir}/ozo-virt-install.sh
 
 %changelog
+* Sun Dec 06 2026 One Zero One RPM Manager <repositories@onezeroone.dev> - 1.1.0-1
+- Refuse a guest name that already exists; clean up only a guest this run created
+- Refuse a VM disk that is mounted, swap, held by LVM or RAID, or used by another guest
+- Validate configuration values; warn about plain-HTTP sources and unsafe config files
+- Show output and log virt-install errors instead of discarding them
+- Don't start libvirtd on hosts that use the modular libvirt daemons
+- New optional VM_CPU setting (virt-install --cpu)
+- Example uses HTTPS and the ozo-almalinux-10-guest-ks.cfg kickstart
+- Declare dependencies, license GPL-2.0-only, own the configuration directory
 * Sat Aug 02 2025 One Zero One RPM Manager <repositories@onezeroone.dev> - 1.0.1-1
 - Corrected message label in ozo-log function
 * Sun Mar 19 2023 One Zero One RPM Manager <repositories@onezeroone.dev> - 1.0.0-1
