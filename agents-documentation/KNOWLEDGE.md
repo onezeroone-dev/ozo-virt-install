@@ -36,3 +36,19 @@ Labels: **Verified** (observed or tested, with evidence) · **Inferred**
 ## Hypotheses to test
 
 - `virt-install` with an existing name exits non-zero before touching the guest, so the cleanup then harms it. **Hypothesis**: Bats with a stub `virt-install` that exits 1 and a stub `virsh` that records calls; assert `destroy` isn't called on a pre-existing name.
+
+## How `ozo-rpmbuild.sh` is used (the human, 2026-12-06)
+
+- `ozo-rpmbuild.sh` is meant to be run on **each** RPMBuild VM (`OZO AlmaLinux 9
+  RPMBuild` and `OZO AlmaLinux 10 RPMBuild`) to produce the RPM for that OS
+  version. **Decided**/stated by the human 2026-12-06.
+- The human believes their process starts by **downloading the release
+  `.tar.gz` from GitHub** onto the build host, then running the script from
+  the extracted tree. **Unverified**: the human will review the specifics.
+  The script itself only copies files from the current directory; it doesn't
+  download anything.
+- Consequences for changes to the script: it must work from an extracted
+  release tarball, **with no `.git` directory** (so not `git archive`), and on
+  both EL9 and EL10 (so `OSRELE` can't stay hard-coded to 10; derive it, for
+  example from `rpm -E %{rhel}`). Keep the human's steps working; if a change
+  would alter them, raise it with the human first.
