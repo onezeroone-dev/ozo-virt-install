@@ -13,7 +13,11 @@ systemctl start virtqemud.socket virtnetworkd.socket virtstoraged.socket virtnod
 virsh version
 ```
 
-These systems use libvirt's modular daemons (such as `virtqemud` for QEMU guests and `virtnetworkd` for networks), each started by its socket when it's first needed. Installing the packages enables these sockets for the next boot but doesn't start them, so until you start them (as above) or restart the host, `virsh version` fails with "failed to connect to the hypervisor". The `libvirt` package doesn't install QEMU itself, so install `qemu-kvm` too, or `virsh version` fails with "could not find capabilities". If `virsh version` fails when the script starts, the script tries to start the sockets it needs itself (`virtqemud.socket`, and `virtnetworkd.socket` and `virtstoraged.socket` when they're installed), but not the others. Don't start `libvirtd` on these hosts: it conflicts with `virtqemud` and stops it.
+The `libvirt` package doesn't install QEMU itself, so install `qemu-kvm` too, or `virsh version` fails with "could not find capabilities".
+
+These systems use libvirt's modular daemons (such as `virtqemud` for QEMU guests and `virtnetworkd` for networks), each started by its socket when it's first needed. Installing the packages enables these sockets for the next boot but doesn't start them. Until you start them (as above) or restart the host, `virsh version` fails with "failed to connect to the hypervisor".
+
+If `virsh version` fails when the script starts, the script tries to start `virtqemud.socket` itself, and also `virtnetworkd.socket` and `virtstoraged.socket` when they're installed; it doesn't start the other sockets. Don't start `libvirtd` on these hosts: it conflicts with `virtqemud` and stops it.
 
 Each guest also needs:
 

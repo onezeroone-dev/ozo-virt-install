@@ -170,6 +170,8 @@ function ozo-virt-install-validate-values {
 function ozo-virt-install-is-block-device {
     # Function   : ozo-virt-install-is-block-device
     # Description: Returns 0 (TRUE) if the argument is a block device and 1 (FALSE) if not. It is a function of its own so that the unit tests can replace it and run without a real device.
+
+    # Return 0 if the argument is a block device and 1 if not
     [[ -b "${1}" ]]
 }
 
@@ -219,9 +221,10 @@ function ozo-virt-install-check-libvirt {
         # Iterate over the sockets of the daemons virt-install also uses: virtnetworkd for the libvirt network and virtstoraged for the disk
         for UNIT in virtnetworkd.socket virtstoraged.socket
         do
-            # Determine if the socket is installed; add it
+            # Determine if the socket is installed
             if systemctl cat "${UNIT}" > /dev/null 2>&1
             then
+                # Socket is installed; add it to the units to start
                 UNITS+=("${UNIT}")
             fi
         done
