@@ -1,20 +1,27 @@
 # OZO Virt-Install Installation, Configuration, and Usage
 ## Overview
-This script assists with virtual server deployment using `virt-install` to define and start a guest (domain) on a Linux KVM host. It requires the path to a file containing guest configuration information. Results are written to the system log (typically `/var/log/messages` or `/var/log/syslog`).
+OZO Virt-Install creates a virtual machine (a libvirt _guest_, or _domain_) on a Linux KVM host from a configuration file. It checks the configuration, then runs `virt-install` to define and start the guest, installs the operating system from a network location with a kickstart file (an answer file for the installer), and sets the guest to start with the host.
+
+It's written for system administrators who build Enterprise Linux guests on an Enterprise Linux KVM host.
 
 ## Prerequisites
-Install the required Linux KVM packages and start the required services.
+A KVM host running AlmaLinux, Red Hat Enterprise Linux or Rocky Linux 9 or 10, with the libvirt and `virt-install` packages:
 
-### AlmaLinux 10, Red Hat Enterprise Linux 10, Rocky Linux 10
 ```bash
 dnf -y install libvirt libvirt-client virt-install
-systemctl enable --now libvirtd
+virsh version
 ```
-### Debian
-PENDING.
+
+These systems use libvirt's modular daemons (such as `virtqemud`), which start when they're first needed. If `virsh version` fails when the script starts, the script tries to start `virtqemud.socket` itself. Don't start `libvirtd` on these hosts: it conflicts with `virtqemud` and stops it.
+
+Each guest also needs:
+
+* a block device for its disk, such as an LVM logical volume, that nothing else is using;
+* a libvirt network for it to join (see `virsh net-list`), such as `default`;
+* an installation source and a kickstart file the installer can reach, preferably over `https://`.
 
 ## Installation
-To install this script on your Linux KVM system, you must first register the One Zero One repository.
+To install this script on your KVM host, first register the One Zero One repository.
 
 ### AlmaLinux 10, Red Hat Enterprise Linux 10, Rocky Linux 10 (RPM)
 ```bash
@@ -32,47 +39,94 @@ dnf repolist
 dnf -y install ozo-virt-install
 ```
 
-### Debian (DEB)
-PENDING.
+### Debian
+The package is built for Enterprise Linux only; there's no Debian package.
 
 ## Configuration
-Using `/etc/ozo-virt-install.conf.d/ozo-virt-install-guest-example.conf` as a template, create a configuration file that represents your desired VM. The configuration file is run as root, so keep it owned by root and not writable by group or others; the script warns if it isn't. Don't grant this script to other users through `sudo`.
+Using `/etc/ozo-virt-install.conf.d/ozo-virt-install-guest-example.conf` as a template, create a configuration file for each guest you want to build, for example `/etc/ozo-virt-install.conf.d/web01.conf`. The script runs the file as code, as `root`, so keep it owned by `root` and not writable by group or others; the script warns if it isn't.
 
-Use `https://` for `OS_LOCATION` and `OS_KICKSTART`; the script warns about plain `http://`, because anyone on the network path could change what the guest installs. `KVM_NETWORK` is a libvirt network name (see `virsh net-list`), such as `default`.
+Required settings:
 
-The script refuses to run if a guest named `VM_HOSTNAME` already exists, or if `VM_DISK` is mounted, used as swap, part of an LVM volume group or RAID array, or used by another guest.
+|Setting|Example value|Description|
+|-------|-------------|-----------|
+|OS_LOCATION|`https://repo.almalinux.org/almalinux/10/BaseOS/x86_64/os/`|The network installation source, passed to `virt-install --location`.|
+|OS_KICKSTART|`https://repositories.onezeroone.dev/ks/ozo-almalinux-10-guest-ks.cfg`|The kickstart file the installer follows.|
+|KVM_NETWORK|`default`|The libvirt network name (see `virsh net-list`), not the bridge name.|
+|KVM_NETDEV_MODEL|`virtio`|The guest's network card model.|
+|VM_HOSTNAME|`almalinux-10-minimal`|The guest's name in libvirt and its host name during installation.|
+|VM_MEMORY|`2048`|Memory in MiB.|
+|VM_CPUS|`2`|Number of virtual CPUs.|
+|VM_DISK|`/dev/server-vg/guest-lv`|The block device for the guest's disk.|
+|VM_IP|`10.0.0.10`|The guest's IPv4 address during installation.|
+|VM_GATEWAY|`10.0.0.1`|The guest's default gateway during installation.|
+|VM_NETMASK|`255.255.255.0`|The guest's netmask, or a prefix length such as `24`.|
+|VM_NAMESERVER|`1.1.1.1`|The DNS server the guest uses during installation.|
+|VM_NETDEV|`enp1s0`|The name of the guest's network interface.|
 
 Optional settings:
 
-| Setting | Passed to `virt-install` as | Use |
-|---|---|---|
-| `VM_MAC` | `--network ...,mac=` | A fixed MAC address for the guest. |
-| `VM_OSINFO` | `--osinfo` | The guest OS name (`virt-install --osinfo list`), for example `almalinux10`. Needed when `virt-install` can't detect the OS from `OS_LOCATION`; it then stops with "OS name is required". |
-| `VM_CPU` | `--cpu` | The guest CPU model. Under nested KVM (for example KVM inside Hyper-V) guests may hang early in boot unless you set `host-passthrough,disable=tsc-deadline`. |
+|Setting|Passed to `virt-install` as|Use|
+|-------|---------------------------|---|
+|VM_MAC|`--network ...,mac=`|A fixed MAC address for the guest.|
+|VM_OSINFO|`--osinfo`|The guest OS name (`virt-install --osinfo list`), for example `almalinux10`. Needed when `virt-install` can't detect the OS from `OS_LOCATION`; it then stops with "OS name is required". On AlmaLinux 10 with `virt-install` 5.1, detection failed for the example's `OS_LOCATION`, so set `VM_OSINFO="almalinux10"` for AlmaLinux 10 guests.|
+|VM_CPU|`--cpu`|The guest CPU model. Leave it unset for the default. Under nested KVM (KVM inside another hypervisor, for example Hyper-V), guests may hang early in boot unless you set `host-passthrough,disable=tsc-deadline`.|
+
+Use `https://` for `OS_LOCATION` and `OS_KICKSTART`; the script warns about plain `http://`, because anyone on the network path could change what the guest installs.
+
+The network settings (`VM_IP` and the others) apply while the guest installs. The kickstart file decides the installed system's own network settings and host name.
+
+Before it runs `virt-install`, the script refuses to continue if a guest named `VM_HOSTNAME` already exists, or if `VM_DISK` is mounted, used as swap, part of an LVM volume group or RAID array, or used by another guest. If `virt-install` fails, the script removes the guest it was creating, and never a guest that existed before.
 
 ## Usage
+```bash
+/usr/sbin/ozo-virt-install.sh CONFIGURATION_FILE
 ```
-ozo-virt-install
-    <String>
-```
+
+Run the script as `root`, with the path to one guest's configuration file. Because the script runs that file as `root`, don't let other users run it through `sudo`: anyone allowed to would be able to run any code as `root` by giving it a file of their own.
 
 ## Examples
+### Example 1: Build a guest from a configuration file
 ```bash
-ozo-virt-install.sh /etc/ozo-virt-install.conf.d/ozo-virt-install-guest-example.conf
+/usr/sbin/ozo-virt-install.sh /etc/ozo-virt-install.conf.d/web01.conf
 ```
 
-Progress and errors are shown on the terminal and written to the system log with the tag `OZO Virt-Install` (`journalctl -t "OZO Virt-Install"`). The exit code is 0 on success and 1 on any failure.
+This checks `web01.conf`, creates the guest, starts the installation and sets the guest to start with the host. When it finishes, it lists all guests and shows the command for connecting to the new guest's console, `virsh console <VM_HOSTNAME>`.
+
+## Outputs
+Progress and errors are shown on the terminal and written to the system log with facility `local0` and the tag `OZO Virt-Install`. Because the tag contains a space, `journalctl -t "OZO Virt-Install"` doesn't find these messages; search the message text instead:
+
+```bash
+journalctl -g "OZO Virt-Install" --since today
+```
+
+The exit status is 0 on success and 1 on any failure.
 
 ## Testing
-The unit tests use stub versions of `virt-install`, `virsh` and the other system commands, so they need no KVM host or root. They need [Bats](https://github.com/bats-core/bats-core) with the `bats-support` and `bats-assert` libraries, and ShellCheck:
+The unit tests use stub versions of `virt-install`, `virsh` and the other system commands (stand-in scripts that record how they were called), so they need no KVM host and no `root`. They need [Bats](https://github.com/bats-core/bats-core) with the `bats-support` and `bats-assert` libraries, and ShellCheck:
+
 ```bash
 bats tests/unit/
 ```
-The integration tests run only when asked. As root on a disposable KVM host with internet access, `tests/integration/live-kvm.bats` creates a real guest (named `ozotest-vi-*`, on a loop device it creates) and removes it afterwards; `tests/integration/package-test.sh` builds, installs, upgrades and removes the RPM in AlmaLinux 9 and 10 containers with podman:
+
+The integration tests run only when asked. As `root` on a disposable KVM host with internet access, `tests/integration/live-kvm.bats` creates a real guest (named `ozotest-vi-*`, on a loop device it creates) and removes it afterwards; `tests/integration/package-test.sh` builds, installs, upgrades and removes the RPM in AlmaLinux 9 and 10 containers with podman:
+
 ```bash
 OZO_VI_INTEGRATION=1 bats tests/integration/live-kvm.bats
 OZO_VI_INTEGRATION=1 bash tests/integration/package-test.sh [/path/to/previous-release]
 ```
 
 ## Notes
-Please visit [One Zero One](https://onezeroone.dev) to learn more about my other work.
+* [Change log](CHANGELOG.md)
+* [Security policy](SECURITY.md): how to report a security problem.
+* Please visit [One Zero One](https://onezeroone.dev) to learn more about my other work.
+
+## License
+Copyright (C) 2023-2026 Andy Lievertz.
+
+This script is free software, released under the [GNU General Public License, version 2](LICENSE) only (SPDX: `GPL-2.0-only`). It comes with no warranty, to the extent permitted by law; see sections 11 and 12 of the licence.
+
+## Trademarks
+Red Hat and Red Hat Enterprise Linux are trademarks or registered trademarks of Red Hat, Inc. or its subsidiaries in the United States and other countries. AlmaLinux is a trademark of the AlmaLinux OS Foundation. Rocky Linux is a trademark of the Rocky Enterprise Software Foundation. Debian is a registered trademark owned by Software in the Public Interest, Inc. Linux® is the registered trademark of Linus Torvalds in the U.S. and other countries. Hyper-V is a trademark of the Microsoft group of companies. Claude and Claude Code are trademarks of Anthropic. This project isn't affiliated with, sponsored by or endorsed by any of these organisations; their names are used only to identify the software that the script works with or was built with.
+
+## Acknowledgements
+This project was developed with Claude (Anthropic) through Claude Code, working as a consultant alongside the agents Linny (Linux and KVM code review, fixes and tests), PaulBlart (security review), Lawra (licensing review), Commela (comments and documentation) and Contesta (test audit). The consultant and the agents are all Claude, run with different instructions. The maintainer, Andy Lievertz, directed and reviewed all of this work and remains responsible for it.
