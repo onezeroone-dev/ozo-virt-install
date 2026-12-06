@@ -31,7 +31,7 @@ numbers are in the 1.0.1 files; "new" ones in the 1.1.0 files.
    a failed install it removes the guest only if it exists now (it didn't
    before), with `virsh undefine --nvram` (new lines 451-458). Also
    confirmed live: second run refused, guest UUID unchanged.
-2. **No automated test suite** (critical). **Fixed**: 54 unit tests and
+2. **No automated test suite** (critical). **Fixed**: 54 unit tests (62 since Contesta's audit fixes, 2026-12-06) and
    two integration sets (see STATUS.md / KNOWLEDGE.md for commands).
 3. **(New) The script starts the monolithic `libvirtd` on EL9/EL10 hosts that
    use the modular daemons.** Old lines 91-105: `systemctl is-active
@@ -42,6 +42,10 @@ numbers are in the 1.0.1 files; "new" ones in the 1.1.0 files.
    daemon mid-run. **Fixed**: new `ozo-virt-install-check-libvirt` (line 157)
    asks `virsh version` first and starts nothing if libvirt answers; if not,
    it starts `virtqemud.socket` on a modular host and `libvirtd` otherwise.
+   Follow-up 2026-12-06 (after Contesta's audit): on a modular host it now
+   also starts `virtnetworkd.socket` and `virtstoraged.socket` when
+   installed; virt-install fails without them (**Verified**, see
+   KNOWLEDGE.md).
    Tests: three in `libvirt-service.bats` (two fail on 1.0.1).
 4. **(New) On AlmaLinux 10 the example can't create a guest at all.**
    virt-install 5.1 (EL10) stops with "--osinfo/--os-variant OS name is

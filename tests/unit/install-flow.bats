@@ -103,8 +103,14 @@ setup() {
     run "${SCRIPT}" "${CONF}"
     assert_failure 1
     assert_called "virsh destroy guest1"
-    assert_called "virsh undefine"
-    grep -q '^virsh undefine.* guest1$' "${CALLS}"
+    grep -qx 'virsh undefine --nvram guest1' "${CALLS}"
+}
+
+@test "failed install whose guest can't be undefined: the operator is told how to remove it" {
+    export STUB_VI_DEFINES=1 STUB_VI_RC=1 STUB_VIRSH_UNDEFINE_RC=1
+    run "${SCRIPT}" "${CONF}"
+    assert_failure 1
+    assert_called "Unable to undefine the partly created guest guest1; remove it with virsh undefine."
 }
 
 @test "failed install that defined nothing: no destroy or undefine" {
@@ -119,6 +125,6 @@ setup() {
     export STUB_VI_RC=1
     run "${SCRIPT}" "${CONF}"
     assert_failure 1
-    assert_called "stub virt-install failure"
+    assert_called "logger -p local0.err -t OZO Virt-Install -- virt-install: ERROR    stub virt-install failure"
     assert_output --partial "stub virt-install failure"
 }

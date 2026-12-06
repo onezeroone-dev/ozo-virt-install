@@ -13,7 +13,7 @@ systemctl start virtqemud.socket virtnetworkd.socket virtstoraged.socket virtnod
 virsh version
 ```
 
-These systems use libvirt's modular daemons (such as `virtqemud` for QEMU guests and `virtnetworkd` for networks), each started by its socket when it's first needed. Installing the packages enables these sockets for the next boot but doesn't start them, so until you start them (as above) or restart the host, `virsh version` fails with "failed to connect to the hypervisor". The `libvirt` package doesn't install QEMU itself, so install `qemu-kvm` too, or `virsh version` fails with "could not find capabilities". If `virsh version` fails when the script starts, the script tries to start `virtqemud.socket` itself, but not the other sockets. Don't start `libvirtd` on these hosts: it conflicts with `virtqemud` and stops it.
+These systems use libvirt's modular daemons (such as `virtqemud` for QEMU guests and `virtnetworkd` for networks), each started by its socket when it's first needed. Installing the packages enables these sockets for the next boot but doesn't start them, so until you start them (as above) or restart the host, `virsh version` fails with "failed to connect to the hypervisor". The `libvirt` package doesn't install QEMU itself, so install `qemu-kvm` too, or `virsh version` fails with "could not find capabilities". If `virsh version` fails when the script starts, the script tries to start the sockets it needs itself (`virtqemud.socket`, and `virtnetworkd.socket` and `virtstoraged.socket` when they're installed), but not the others. Don't start `libvirtd` on these hosts: it conflicts with `virtqemud` and stops it.
 
 Each guest also needs:
 
@@ -103,13 +103,19 @@ journalctl -g "OZO Virt-Install" --since today
 The exit status is 0 on success and 1 on any failure.
 
 ## Testing
-The unit tests use stub versions of `virt-install`, `virsh` and the other system commands (stand-in scripts that record how they were called), so they need no KVM host and no `root`. They need [Bats](https://github.com/bats-core/bats-core) with the `bats-support` and `bats-assert` libraries, and ShellCheck:
+The unit tests use stub versions of `virt-install`, `virsh` and the other system commands (stand-in scripts that record how they were called), and a stand-in for the script's block-device check, so they need no KVM host, no block device and no `root`, and run in a plain container. They need [Bats](https://github.com/bats-core/bats-core) with the `bats-support` and `bats-assert` libraries, and ShellCheck:
 
 ```bash
 bats tests/unit/
 ```
 
-The integration tests run only when asked. As `root` on a disposable KVM host with internet access, `tests/integration/live-kvm.bats` creates a real guest (named `ozotest-vi-*`, on a loop device it creates) and removes it afterwards; `tests/integration/package-test.sh` builds, installs, upgrades and removes the RPM in AlmaLinux 9 and 10 containers with podman:
+To run the unit tests against another copy of the script, for example an earlier release, set `OZO_VI_UNDER_TEST` to its path. Copies from before 1.1.0 have no replaceable block-device check, so also set `OZO_VI_TEST_BLOCKDEV` to a real block device node such as `/dev/sda` (the stand-ins for `lsblk` and `virsh` mean the device itself isn't touched):
+
+```bash
+OZO_VI_UNDER_TEST=/path/to/old/ozo-virt-install.sh OZO_VI_TEST_BLOCKDEV=/dev/sda bats tests/unit/
+```
+
+The integration tests run only when asked (set `OZO_VI_INTEGRATION=1`; once it's set, a missing prerequisite such as not being `root` is a failure, not a skip). As `root` on a disposable KVM host with internet access, `tests/integration/live-kvm.bats` creates a real guest (named `ozotest-vi-*`, on a loop device it creates) and removes it afterwards; `tests/integration/package-test.sh` builds, installs, upgrades and removes the RPM in AlmaLinux 9 and 10 containers with podman:
 
 ```bash
 OZO_VI_INTEGRATION=1 bats tests/integration/live-kvm.bats

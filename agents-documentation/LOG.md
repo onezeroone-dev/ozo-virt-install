@@ -2,6 +2,15 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-06 (fixes for Contesta's test audit)
+
+Agents: Linny (for the consultant).
+
+- Unit suite: new `ozo-virt-install-is-block-device` in the script (plain `[[ -b ]]`, behaviour unchanged), replaced by the tests' runner so a fake path stands in; no skips, no real device, non-root in a clean container. `OZO_VI_UNDER_TEST` and `OZO_VI_TEST_BLOCKDEV` for old-code checks. New tests: modular start failure, sockets started but no answer, `--nvram`, `err` level of virt-install lines, undefine failure, the real block-device check.
+- Script fix: modular host also starts `virtnetworkd.socket` and `virtstoraged.socket` (if installed); verified in a systemd `almalinux:10` container that virt-install fails without each. Three new tests fail on the pre-fix script.
+- live-kvm: serial-console test reads the pty (caught the kernel banner); `partx` asserted; opted-in prerequisites fail instead of skipping (checked as `nobody`: exit 1).
+- Tests: unit 62/62 (Alma 10, Debian 13, non-root `debian:13` container; 0 skips); live 4/4 + 1 opt-in skip; package 48 ok (EL9, EL10, from 1.0.1).
+
 ## 2026-12-06 (pre-audit pass, after Commela's docs rewrite)
 
 Agents: Linny (for the consultant).

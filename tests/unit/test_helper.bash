@@ -2,32 +2,73 @@
 #
 # Every test runs the real script with stub versions of virt-install, virsh,
 # systemctl, logger, id, lsblk and stat placed first on PATH, so no KVM host,
-# libvirt or root is needed. The stubs record each call in "${CALLS}", one
-# line per call, and behave according to the STUB_* variables below.
+# libvirt, block device or root is needed. The stubs record each call in
+# "${CALLS}", one line per call, and behave according to the STUB_* variables
+# below.
 #
 # Domains that "exist" are listed one per line in "${DOMAINS}"; the virsh
 # stub reads it and the virt-install stub can add to it.
+#
+# The script's block-device check (ozo-virt-install-is-block-device) is
+# replaced by a test version that accepts only "${BLOCKDEV}": a regular file
+# under the test's temporary directory, so no real device node is involved.
+# "${SCRIPT}" is a small runner that sources the script (which runs its main
+# function only when executed), swaps that one function and calls
+# ozo-virt-install-main.
+#
+# Optional settings:
+#   OZO_VI_UNDER_TEST     another copy of ozo-virt-install.sh to test, for
+#                         example 1.0.1, to check that a test fails on the
+#                         old code. Default: the script in this repo.
+#   OZO_VI_TEST_BLOCKDEV  a real block device node to use as VM_DISK instead
+#                         of the fake one. Needed for copies of the script
+#                         without ozo-virt-install-is-block-device (1.0.1 and
+#                         earlier). The stubs still stand in for lsblk and
+#                         virsh, so the device itself is not touched.
 
 bats_load_library bats-support
 bats_load_library bats-assert
 
-# SCRIPT and REPO_ROOT are used by the .bats files that load this helper.
+# REPO_ROOT and SCRIPT_UNDER_TEST are used by the .bats files that load this
+# helper; ozo_common_setup sets SCRIPT (the runner).
 REPO_ROOT="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
 export REPO_ROOT
-export SCRIPT="${REPO_ROOT}/ozo-virt-install.sh"
+export SCRIPT_UNDER_TEST="${OZO_VI_UNDER_TEST:-${REPO_ROOT}/ozo-virt-install.sh}"
 
-# Find a real block device node; the script checks VM_DISK with [[ -b ]].
-ozo_find_block_device() {
-    local dev
-    for dev in /dev/loop0 /dev/loop1 /dev/vda /dev/sda /dev/nvme0n1 /dev/xvda /dev/sr0 /dev/ram0
-    do
-        if [[ -b "${dev}" ]]
+# Write the runner to "${SCRIPT}".
+ozo_write_runner() {
+    export SCRIPT="${BATS_TEST_TMPDIR}/run-ozo-virt-install"
+    cat > "${SCRIPT}" <<'EOF'
+#!/bin/bash
+# shellcheck source=/dev/null
+source "${SCRIPT_UNDER_TEST}"
+function ozo-virt-install-is-block-device {
+    if [[ -n "${OZO_VI_TEST_BLOCKDEV:-}" ]]; then [[ -b "${1}" ]]; return; fi
+    [[ "${1}" == "${BLOCKDEV}" ]]
+}
+ozo-virt-install-main "$@"
+exit $?
+EOF
+    chmod 0755 "${SCRIPT}"
+}
+
+# Set BLOCKDEV: the real node in OZO_VI_TEST_BLOCKDEV if set (it must be a
+# block device), otherwise a fake one. Never skips.
+ozo_set_blockdev() {
+    if [[ -n "${OZO_VI_TEST_BLOCKDEV:-}" ]]
+    then
+        if [[ ! -b "${OZO_VI_TEST_BLOCKDEV}" ]]
         then
-            printf '%s\n' "${dev}"
-            return 0
+            printf 'OZO_VI_TEST_BLOCKDEV=%s is not a block device\n' "${OZO_VI_TEST_BLOCKDEV}" >&2
+            return 1
         fi
-    done
-    return 1
+        BLOCKDEV="${OZO_VI_TEST_BLOCKDEV}"
+    else
+        mkdir -p "${BATS_TEST_TMPDIR}/dev"
+        BLOCKDEV="${BATS_TEST_TMPDIR}/dev/ozotest-vi-disk"
+        : > "${BLOCKDEV}"
+    fi
+    export BLOCKDEV
 }
 
 ozo_write_stubs() {
@@ -90,8 +131,10 @@ case "${1:-}" in
         exit 0 ;;
     autostart)
         exit "${STUB_VIRSH_AUTOSTART:-0}" ;;
-    destroy|undefine)
+    destroy)
         exit 0 ;;
+    undefine)
+        exit "${STUB_VIRSH_UNDEFINE_RC:-0}" ;;
 esac
 exit 0
 EOF
@@ -188,8 +231,8 @@ ozo_common_setup() {
     export CONF="${BATS_TEST_TMPDIR}/guest.conf"
     : > "${CALLS}"
     : > "${DOMAINS}"
-    BLOCKDEV="$(ozo_find_block_device)" || skip "no block device node found under /dev"
-    export BLOCKDEV
+    ozo_set_blockdev
+    ozo_write_runner
     ozo_write_stubs
     # shellcheck disable=SC2119
     ozo_write_config

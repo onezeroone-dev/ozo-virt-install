@@ -29,9 +29,10 @@ NAME2="ozotest-vi-guest2"
 
 setup_file() {
     [[ "${OZO_VI_INTEGRATION:-0}" == 1 ]] || skip "set OZO_VI_INTEGRATION=1 to run the live KVM tests"
-    [[ "$(id -u)" == 0 ]] || skip "needs root"
-    [[ -e /dev/kvm ]] || skip "needs /dev/kvm"
-    command -v virt-install > /dev/null || skip "needs virt-install"
+    # Opted in: a missing prerequisite is a failure, not a skip
+    [[ "$(id -u)" == 0 ]] || fail "OZO_VI_INTEGRATION=1 but not root; the live KVM tests need root"
+    [[ -e /dev/kvm ]] || fail "OZO_VI_INTEGRATION=1 but there is no /dev/kvm"
+    command -v virt-install > /dev/null || fail "OZO_VI_INTEGRATION=1 but virt-install is not installed"
 
     export REPO_ROOT="$(cd "${BATS_TEST_DIRNAME}/../.." && pwd)"
     export WORK="/var/lib/libvirt/images/ozotest-vi"
@@ -100,23 +101,21 @@ teardown_file() {
     fi
 }
 
-@test "live: the installer is booting (serial console shows the kernel)" {
-    local i
-    for i in $(seq 1 36)
-    do
-        if [[ "$(virsh domstate "${NAME}")" != running ]]
-        then
-            break
-        fi
-        # dommemstat/cpu time rising shows the guest isn't hung at 0 s
-        if (( $(virsh domstats --vcpu "${NAME}" | sed -n 's/.*vcpu.0.time=//p') > 5000000000 ))
-        then
-            return 0
-        fi
-        sleep 5
-    done
-    virsh domstats --vcpu "${NAME}"
-    false
+@test "live: the serial console shows the installer booting" {
+    # Read the guest's serial console (console=ttyS0) through its pty for up
+    # to 3 minutes and look for the kernel banner or later boot messages from
+    # the installer's initramfs or Anaconda. QEMU may drop output written
+    # while nothing has the pty open, so later messages count as well.
+    local tty
+    tty="$(virsh ttyconsole "${NAME}")"
+    [[ -c "${tty}" ]]
+    # Raw mode with no echo, so nothing read is sent back to the guest
+    stty -F "${tty}" raw -echo
+    # grep exits 0 on the first match; timeout exits 124 if none came
+    run timeout 180 grep -a -m 1 -E 'dracut|systemd|anaconda|Anaconda|Starting|Reached target|Linux version' < "${tty}"
+    echo "status ${status}: ${output}"
+    assert_success
+    assert_output --regexp '(dracut|systemd|anaconda|Anaconda|Starting|Reached target|Linux version)'
 }
 
 @test "live REGRESSION VI-1: a second run with the same name is refused and the guest survives" {
@@ -161,5 +160,9 @@ teardown_file() {
     run virsh domstate "${NAME}"
     assert_output "shut off"
     # The disk now holds the installed system's partitions
-    partx -s "${LOOPDEV}" || true
+    run partx -g -s "${LOOPDEV}"
+    echo "${output}"
+    assert_success
+    # partx -g prints one line per partition; the kickstart makes several
+    [[ "$(grep -c . <<< "${output}")" -ge 2 ]]
 }

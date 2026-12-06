@@ -1,5 +1,7 @@
 # Status: resume here
 
+**Update 2026-12-06 (Linny, fixes for Contesta's test audit, REVIEW-2026-12-06-TESTS.md):** uncommitted on `development` for the consultant to commit. All seven findings addressed: block-device test seam (unit suite now 62 tests, none skip, runs as non-root in a clean container); `OZO_VI_UNDER_TEST`/`OZO_VI_TEST_BLOCKDEV`; live serial-console test now reads the console; `partx` asserted; opted-in live run fails (not skips) without root, `/dev/kvm` or virt-install; new tests for modular start failure, `--nvram`, `err` level, undefine failure. Script: on a modular host the libvirt check now also starts `virtnetworkd.socket` and `virtstoraged.socket` (virt-install fails without them, verified). Tests: unit 62/62 on Alma 10, Debian 13 and a non-root `debian:13` container; live 4/4 + 1 opt-in skip; package 48 ok on EL9 and EL10. Next: Contesta reruns her official run (the script changed), Commela checks the README sentences touched.
+
 **Update 2026-12-06 (Linny, pre-audit pass, after Commela's docs commit):** uncommitted changes on `development` for the consultant to commit; see the top LOG.md entry. `ozo-rpmbuild.sh` test switches are now the same in all four OZO Systems Automation repos (`OZO_RPMBUILD_TOPDIR`, `OZO_RPMBUILD_NOSIGN=1`; see KNOWLEDGE.md). Next: Contesta's official audit and run.
 
 Last updated: 2026-12-06 (Linny, development cycle to 1.1.0; the consultant
@@ -15,8 +17,8 @@ nothing.
 
 Tests (all **Verified** 2026-12-06 on the OZO Linux Lab):
 
-- `bats tests/unit/`: 54/54 pass on Debian 13 and AlmaLinux 10. On 1.0.1
-  code, 33 fail (including the destroy-existing-guest regression test).
+- `bats tests/unit/`: 62/62 pass on Debian 13 and AlmaLinux 10 (54 at
+  the time of this entry). On 1.0.1 code, 30 of 62 fail (33 of 54 then) (including the destroy-existing-guest regression test).
 - `OZO_VI_INTEGRATION=1 bats tests/integration/live-kvm.bats` on
   `ozo-lab-alma10` (nested KVM): 4/4 pass, optional full install skipped.
   The full install was tried: it stops in Anaconda (see Next steps 2).

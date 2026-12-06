@@ -47,7 +47,8 @@ install -D -p -m 0700 ozo-virt-install.sh %{buildroot}%{_sbindir}/ozo-virt-insta
 - Refuse a VM disk that is mounted, swap, held by LVM or RAID, or used by another guest
 - Validate configuration values; warn about plain-HTTP sources and unsafe config files
 - Show output and log virt-install errors instead of discarding them
-- Don't start libvirtd on hosts that use the modular libvirt daemons
+- Don't start libvirtd on hosts that use the modular libvirt daemons; start
+  the virtqemud, virtnetworkd and virtstoraged sockets there instead
 - New optional settings VM_CPU (virt-install --cpu) and VM_OSINFO
   (virt-install --osinfo)
 - Example uses the libvirt default network and the

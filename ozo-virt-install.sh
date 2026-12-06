@@ -167,6 +167,12 @@ function ozo-virt-install-validate-values {
     return ${RETURN}
 }
 
+function ozo-virt-install-is-block-device {
+    # Function   : ozo-virt-install-is-block-device
+    # Description: Returns 0 (TRUE) if the argument is a block device and 1 (FALSE) if not. It is a function of its own so that the unit tests can replace it and run without a real device.
+    [[ -b "${1}" ]]
+}
+
 function ozo-virt-install-check-configuration-file {
     # Function   : ozo-virt-install-check-configuration-file
     # Description: Warns if the configuration file (which is run as root when it is sourced) is not owned by root or can be written by group or others.
@@ -192,38 +198,48 @@ function ozo-virt-install-check-configuration-file {
 
 function ozo-virt-install-check-libvirt {
     # Function   : ozo-virt-install-check-libvirt
-    # Description: Makes sure the libvirt daemon answers. EL9 and later use the modular daemons (virtqemud and its sockets), where libvirtd.service is normally inactive, and starting it would stop virtqemud; so libvirtd is only started when libvirt doesn't answer and the host uses the monolithic daemon. Returns 0 (TRUE) if libvirt answers and 1 (FALSE) if it does not.
+    # Description: Makes sure the libvirt daemon answers. EL9 and later use the modular daemons (virtqemud, virtnetworkd, virtstoraged and their sockets), where libvirtd.service is normally inactive, and starting it would stop virtqemud; so libvirtd is only started when libvirt doesn't answer and the host uses the monolithic daemon, and on a modular host the sockets of the daemons virt-install uses are started instead. Returns 0 (TRUE) if libvirt answers and 1 (FALSE) if it does not.
 
-    # Control variable
-    local SERVICE
+    # Control variables
+    local UNIT
+    local -a UNITS
     # Determine if libvirt answers already (directly or through socket activation)
     if virsh version > /dev/null 2>&1
     then
         # Libvirt answers; return
         return 0
     fi
-    # Set the service to start: virtqemud.socket on a modular host, libvirtd otherwise
-    SERVICE="libvirtd"
+    # Set the units to start: the modular daemons' sockets on a modular host, libvirtd otherwise
+    UNITS=("libvirtd")
     # Determine if this is a modular host: virtqemud.socket exists and libvirtd.service is not enabled
     if systemctl cat virtqemud.socket > /dev/null 2>&1 && ! systemctl is-enabled --quiet libvirtd.service
     then
-        # Host is modular; start virtqemud.socket
-        SERVICE="virtqemud.socket"
+        # Host is modular; start virtqemud.socket for the guest
+        UNITS=("virtqemud.socket")
+        # Iterate over the sockets of the daemons virt-install also uses: virtnetworkd for the libvirt network and virtstoraged for the disk
+        for UNIT in virtnetworkd.socket virtstoraged.socket
+        do
+            # Determine if the socket is installed; add it
+            if systemctl cat "${UNIT}" > /dev/null 2>&1
+            then
+                UNITS+=("${UNIT}")
+            fi
+        done
     fi
     # Log the attempt
-    LEVEL="warning" MESSAGE="libvirt is not answering; attempting to start ${SERVICE}." ozo-log
-    # Determine if attempting to start the service fails
-    if ! systemctl start --quiet "${SERVICE}"
+    LEVEL="warning" MESSAGE="libvirt is not answering; attempting to start ${UNITS[*]}." ozo-log
+    # Determine if attempting to start the units fails
+    if ! systemctl start --quiet "${UNITS[@]}"
     then
-        # Attempting to start the service fails; log and return
-        LEVEL="err" MESSAGE="Unable to start ${SERVICE}." ozo-log
+        # Attempting to start the units fails; log and return
+        LEVEL="err" MESSAGE="Unable to start ${UNITS[*]}." ozo-log
         return 1
     fi
     # Determine if libvirt still does not answer
     if ! virsh version > /dev/null 2>&1
     then
         # Libvirt still does not answer; log and return
-        LEVEL="err" MESSAGE="Started ${SERVICE}, but libvirt still does not answer." ozo-log
+        LEVEL="err" MESSAGE="Started ${UNITS[*]}, but libvirt still does not answer." ozo-log
         return 1
     fi
     # Return
@@ -385,7 +401,7 @@ function ozo-virt-install-validate-configuration {
             if [[ -n "${VM_DISK:-}" ]]
             then
                 # Variable is defined; determine if the device exists
-                if [[ ! -b "${VM_DISK}" ]]
+                if ! ozo-virt-install-is-block-device "${VM_DISK}"
                 then
                     # Device does not exist; log
                     LEVEL="err" MESSAGE="VM disk device ${VM_DISK} does not exist." ozo-log

@@ -123,3 +123,18 @@ setup() {
     refute_called "not owned by root"
     refute_called "writable by group or others"
 }
+
+@test "the real block-device check refuses a regular file, a character device and a missing path" {
+    local path
+    for path in "${BLOCKDEV}" /dev/null "${BATS_TEST_TMPDIR}/missing"
+    do
+        run bash -c 'source "$1" && ozo-virt-install-is-block-device "$2"' _ "${SCRIPT_UNDER_TEST}" "${path}"
+        assert_failure
+    done
+}
+
+@test "the real block-device check is a plain -b test (the unit tests replace it)" {
+    run bash -c 'source "$1" && declare -f ozo-virt-install-is-block-device' _ "${SCRIPT_UNDER_TEST}"
+    assert_success
+    assert_output --partial '[[ -b "${1}" ]]'
+}
