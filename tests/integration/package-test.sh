@@ -51,13 +51,11 @@ in_container() {
     grep -E '^(W|E): |rpmlint|errors' /root/build.log || true
     newrpm="$(find "${top}/RPMS/noarch" -name "ozo-virt-install-*${dist}.noarch.rpm" | sort -V | tail -1)"
     # rpmlint: no errors except the deliberate root-only modes (script 0700,
-    # configuration directory 0750), which earlier releases also had, and
-    # EL10 rpmlint's incorrect-fsf-address on the verbatim GPLv2 LICENSE text
-    # (left for Lawra: licence texts aren't edited by hand)
+    # configuration directory 0750), which earlier releases also had
     local lint
     lint="$(rpmlint "${newrpm}" "${top}"/SRPMS/ozo-virt-install-*.src.rpm 2>&1)" || true
     echo "${lint}"
-    check "rpmlint: no unexpected errors"         sh -c '! grep ": E: " | grep -vE "E: (non-standard-dir-perm /etc/ozo-virt-install.conf.d 750|non-readable /usr/sbin/ozo-virt-install.sh 700|non-standard-executable-perm /usr/sbin/ozo-virt-install.sh 700|incorrect-fsf-address /usr/share/licenses/ozo-virt-install/LICENSE)$"' <<< "${lint}"
+    check "rpmlint: no unexpected errors"         sh -c '! grep ": E: " | grep -vE "E: (non-standard-dir-perm /etc/ozo-virt-install.conf.d 750|non-readable /usr/sbin/ozo-virt-install.sh 700|non-standard-executable-perm /usr/sbin/ozo-virt-install.sh 700)$"' <<< "${lint}"
 
     conf=/etc/ozo-virt-install.conf.d
     if [[ -d "${old}" ]]

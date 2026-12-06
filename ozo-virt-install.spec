@@ -40,13 +40,18 @@ install -D -p -m 0700 ozo-virt-install.sh %{buildroot}%{_sbindir}/ozo-virt-insta
 
 %changelog
 * Sun Dec 06 2026 One Zero One RPM Manager <repositories@onezeroone.dev> - 1.1.0-1
-- Refuse a guest name that already exists; clean up only a guest this run created
+- Security: refuse a guest name that already exists; clean up only a guest
+  this run created (1.0.x could destroy an existing guest of the same name)
+- Security: the example installs over HTTPS; change http:// to https:// in
+  OS_LOCATION and OS_KICKSTART of existing configurations yourself
 - Refuse a VM disk that is mounted, swap, held by LVM or RAID, or used by another guest
 - Validate configuration values; warn about plain-HTTP sources and unsafe config files
 - Show output and log virt-install errors instead of discarding them
 - Don't start libvirtd on hosts that use the modular libvirt daemons
-- New optional VM_CPU setting (virt-install --cpu)
-- Example uses HTTPS and the ozo-almalinux-10-guest-ks.cfg kickstart
+- New optional settings VM_CPU (virt-install --cpu) and VM_OSINFO
+  (virt-install --osinfo)
+- Example uses the libvirt default network and the
+  ozo-almalinux-10-guest-ks.cfg kickstart
 - Declare dependencies, license GPL-2.0-only, own the configuration directory
 * Sat Aug 02 2025 One Zero One RPM Manager <repositories@onezeroone.dev> - 1.0.1-1
 - Corrected message label in ozo-log function

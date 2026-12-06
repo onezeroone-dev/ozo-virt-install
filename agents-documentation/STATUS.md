@@ -69,5 +69,7 @@ None.
   as now?
 - Ship `/usr/sbin/ozo-virt-install` as a symlink to match the README's
   command name? (Commela aligns the README to `ozo-virt-install.sh` first.)
-- The LICENSE text has the old FSF street address (EL10 rpmlint
-  `incorrect-fsf-address`): for Lawra.
+- Resolved 2026-12-06: the LICENSE had the FSF's old street address (EL10
+  rpmlint `incorrect-fsf-address`). Lawra replaced it with the current GPLv2
+  text; an EL10 rebuild no longer reports it, and the package test's
+  allow-list entry is gone.
