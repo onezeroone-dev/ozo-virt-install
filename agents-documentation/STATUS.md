@@ -1,6 +1,6 @@
 # Status: resume here
 
-Last handoff: 2026-12-04
+Last handoff: 2026-12-05
 
 The project is being onboarded. Linny read every file on 2026-12-04 and wrote
 the onboarding plan; nothing in the project was changed. Reading found one
@@ -38,4 +38,4 @@ None.
   `https://repositories.onezeroone.dev/ks/almalinux-10.0-minimal.cfg`, which is
   not a file in `ozo-kickstart-library` (closest: `ozo-almalinux-10-guest-ks.cfg`).
 - Should the tool support file-backed disks (qcow2), or only block devices as now?
-- **Linux lab VM (forthcoming):** the human plans to set up a Hyper-V VM running Linny's recommended distribution, as a place to build, lint and test Linux work, much like the Windows lab VMs. Before relying on it, check with the human whether it's available. (Noted 2026-12-04.)
+- **OZO Linux Lab (ready 2026-12-05):** two disposable Hyper-V VMs, `OZO Linux Lab AlmaLinux` (AlmaLinux 10, 172.16.1.3) and `OZO Linux Lab Debian` (Debian 13, 172.16.1.4), where Linny has root over SSH (`ssh ozo-lab-alma10`, `ssh ozo-lab-debian13`) to build, lint and test Linux work. Use the WSL distros for quick lint, and the lab when the work needs a real machine. Linny's access to the RPM build hosts is still pending. Details: `~/Git/Orchestrator/claude/labs/ozo-linux-lab.md`.
