@@ -72,7 +72,7 @@ EOF
     assert_called "rpm --addsign ${OZO_RPMBUILD_TOPDIR}/RPMS/noarch/ozo-virt-install-${VERSION}-1.el10.noarch.rpm"
 }
 
-@test "rpmbuild is told the overridden build tree" {
+@test "rpmbuild is always told the build tree the script filled" {
     run bash "${RELEASE}/ozo-rpmbuild.sh"
     assert_success
     assert_called "rpmbuild --define _topdir ${OZO_RPMBUILD_TOPDIR} -bs ${OZO_RPMBUILD_TOPDIR}/SPECS/ozo-virt-install.spec"
@@ -84,6 +84,13 @@ EOF
     run bash "${RELEASE}/ozo-rpmbuild.sh"
     assert_success
     refute_called "--addsign"
+}
+
+@test "any other OZO_RPMBUILD_NOSIGN value still signs" {
+    export OZO_RPMBUILD_NOSIGN=0
+    run bash "${RELEASE}/ozo-rpmbuild.sh"
+    assert_success
+    assert_called "rpm --addsign ${OZO_RPMBUILD_TOPDIR}/RPMS/noarch/ozo-virt-install-${VERSION}-1.el10.noarch.rpm"
 }
 
 @test "an rpmlint error stops the build with exit 1" {

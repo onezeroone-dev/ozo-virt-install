@@ -5,7 +5,7 @@
 # Copyright  : Copyright (C) 2023-2026 Andy Lievertz
 # License    : GNU General Public License, version 2 only (GPL-2.0-only). This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the LICENSE file or https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details.
 # SPDX-License-Identifier: GPL-2.0-only
-# Environment: optional, and unset on the build hosts: OZO_RPMBUILD_TOPDIR, the build tree to use instead of /srv/rpmbuild (passed to rpmbuild as _topdir); OZO_RPMBUILD_NOSIGN=1 skips signing (for test builds).
+# Environment: for test builds only, and unset on the build hosts: OZO_RPMBUILD_TOPDIR, the rpmbuild tree to use instead of /srv/rpmbuild (always passed to rpmbuild as %_topdir, so the build uses the tree this script filled); OZO_RPMBUILD_NOSIGN=1 skips "rpm --addsign" (unsigned test build).
 # Exit codes : 0 success; non-zero on any failure.
 
 set -euo pipefail
@@ -40,14 +40,8 @@ fi
 DIST="$(rpm -E '%{?dist}')"
 RPMPATH="${RPMSDIR}/${ARCH}/${NAME}-${VERSION}-${PKRELE}${DIST}.${ARCH}.rpm"
 
-# Pass the build tree to rpmbuild only when it was overridden, so the build hosts' own macros are used as before
-RPMBUILD_OPTS=()
-# Determine if the build tree was overridden
-if [[ -n "${OZO_RPMBUILD_TOPDIR:-}" ]]
-then
-    # Build tree was overridden; pass it
-    RPMBUILD_OPTS=(--define "_topdir ${TOPDIR}")
-fi
+# Always tell rpmbuild which tree to use, so it builds in the tree this script fills (the build hosts' ~/.rpmmacros sets the same /srv/rpmbuild)
+RPMBUILD_OPTS=(--define "_topdir ${TOPDIR}")
 
 # Iterate over the assets to check that every one is present
 for ASSET in "${ASSETS[@]}" "${SPECFILE}"

@@ -5,14 +5,15 @@ OZO Virt-Install creates a virtual machine (a libvirt _guest_, or _domain_) on a
 It's written for system administrators who build Enterprise Linux guests on an Enterprise Linux KVM host.
 
 ## Prerequisites
-A KVM host running AlmaLinux, Red Hat Enterprise Linux or Rocky Linux 9 or 10, with the libvirt and `virt-install` packages:
+A KVM host running AlmaLinux, Red Hat Enterprise Linux or Rocky Linux 9 or 10, with QEMU, libvirt and `virt-install`:
 
 ```bash
-dnf -y install libvirt libvirt-client virt-install
+dnf -y install qemu-kvm libvirt libvirt-client virt-install
+systemctl start virtqemud.socket virtnetworkd.socket virtstoraged.socket virtnodedevd.socket virtsecretd.socket virtinterfaced.socket virtnwfilterd.socket virtproxyd.socket virtlogd.socket virtlockd.socket
 virsh version
 ```
 
-These systems use libvirt's modular daemons (such as `virtqemud`), which start when they're first needed. If `virsh version` fails when the script starts, the script tries to start `virtqemud.socket` itself. Don't start `libvirtd` on these hosts: it conflicts with `virtqemud` and stops it.
+These systems use libvirt's modular daemons (such as `virtqemud` for QEMU guests and `virtnetworkd` for networks), each started by its socket when it's first needed. Installing the packages enables these sockets for the next boot but doesn't start them, so until you start them (as above) or restart the host, `virsh version` fails with "failed to connect to the hypervisor". The `libvirt` package doesn't install QEMU itself, so install `qemu-kvm` too, or `virsh version` fails with "could not find capabilities". If `virsh version` fails when the script starts, the script tries to start `virtqemud.socket` itself, but not the other sockets. Don't start `libvirtd` on these hosts: it conflicts with `virtqemud` and stops it.
 
 Each guest also needs:
 
@@ -113,6 +114,12 @@ The integration tests run only when asked. As `root` on a disposable KVM host wi
 ```bash
 OZO_VI_INTEGRATION=1 bats tests/integration/live-kvm.bats
 OZO_VI_INTEGRATION=1 bash tests/integration/package-test.sh [/path/to/previous-release]
+```
+
+To build an unsigned test RPM in a scratch tree on an Enterprise Linux machine, without touching `/srv/rpmbuild` or needing the signing key, set two variables that the build hosts leave unset:
+
+```bash
+OZO_RPMBUILD_TOPDIR=/var/tmp/rpmbuild-test OZO_RPMBUILD_NOSIGN=1 bash ozo-rpmbuild.sh
 ```
 
 ## Notes

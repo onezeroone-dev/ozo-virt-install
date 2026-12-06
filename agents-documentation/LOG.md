@@ -2,6 +2,15 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-06 (pre-audit pass, after Commela's docs rewrite)
+
+Agents: Linny (for the consultant).
+
+- Pre-audit pass. Checked fresh `dnf install libvirt` in systemd-booted `almalinux:9` and `almalinux:10` containers: sockets enabled by preset but not started, so `virsh version` fails until they're started or the host reboots; `libvirt` doesn't pull `qemu-kvm`. README Prerequisites now installs `qemu-kvm` and starts the modular sockets (exact command), verified to make `virsh version` exit 0 on both.
+- KNOWLEDGE: fixed the stale `journalctl -t` claim (finds nothing; use `-g` or `SYSLOG_FACILITY=16`, verified on EL10 and Debian 13) and the `libvirtd running` wording.
+- `ozo-rpmbuild.sh` switches unified across the four repos: `OZO_RPMBUILD_NOSIGN=1` skips signing (only the value `1`), `_topdir` always passed (default `/srv/rpmbuild`, same as the build hosts' `~/.rpmmacros`), `SOURCES`/`SPECS` created if missing, RPM path from `%{dist}`. Here: `_topdir` now always passed (was only when overridden); new unit test that other NOSIGN values still sign.
+- Tests: unit 55/55 on Alma 10 and Debian 13; `package-test.sh` all checks pass on EL9 and EL10 (1.0.1 to 1.1.0). live-kvm not rerun (script unchanged).
+
 ## 2026-12-06 (after Lawra's licence review)
 
 Agents: Linny (for the consultant).
