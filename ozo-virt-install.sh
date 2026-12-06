@@ -6,7 +6,8 @@
 # Author     : Andy Lievertz <alievertz@onezeroone.dev>
 # Link       : https://github.com/onezeroone-dev/ozo-virt-install/blob/main/README.md
 # Copyright  : Copyright (C) 2023-2026 Andy Lievertz
-# License    : GNU General Public License, version 2 only (GPL-2.0-only). See the LICENSE file.
+# License    : GNU General Public License, version 2 only (GPL-2.0-only). This program is free software; you can redistribute it and/or modify it under the terms of the GNU General Public License version 2 as published by the Free Software Foundation. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the LICENSE file or https://www.gnu.org/licenses/old-licenses/gpl-2.0.html for details.
+# SPDX-License-Identifier: GPL-2.0-only
 
 # Treat unset variables as errors and let a failure anywhere in a pipeline fail
 # the pipeline. Errors are handled explicitly (set -e is not used) so that the
