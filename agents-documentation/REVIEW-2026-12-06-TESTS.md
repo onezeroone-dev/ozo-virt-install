@@ -88,3 +88,63 @@ In full: every file under `tests/`, README "Testing", KNOWLEDGE.md,
 REVIEW-2026-12-06-CODE.md; the script sampled around validation, libvirt
 checks and cleanup. Not read: security and licence reviews. Not checked:
 signing on the real build hosts.
+
+## Final run (Contesta, 2026-12-06)
+
+Branch `development` at `075a380`, working tree clean. Re-audit of Linny's
+fixes (commit `064fafe`; recorded in LOG.md, not in a section here),
+including the socket-start script change and
+`ozo-virt-install-is-block-device`.
+
+**Verdict: Green and sound.** Every suite passed; the unit suite now runs
+fully as non-root in a container with no block devices (0 skips), and the
+console test reads the real serial console. One fragile test in the
+documented old-code mode (below).
+
+| Suite | Command | Host | Exit | Result |
+|---|---|---|---|---|
+| Unit | `bats tests/unit` (root) | `ozo-lab-alma10` | 0 | 62/62, 0 skip |
+| Unit | `bats tests/unit` (root) | `ozo-lab-debian13` | 0 | 62/62, 0 skip |
+| Unit, clean machine | `bats tests/unit` as non-root in `debian:13` (`/dev` has no block nodes) | podman on Alma | 0 | 62/62, **0 skip** (was 41 skipped) |
+| Live KVM | `OZO_VI_INTEGRATION=1 bats tests/integration/live-kvm.bats` | Alma (nested KVM) | 0 | 4/4 + 1 skip (full install, opt-in, not run as instructed), 15 s |
+| Live, opted in as `nobody` | same | Alma | 1 | `setup_file` fails, 0 skip (as intended) |
+| Package | `OZO_VI_INTEGRATION=1 bash tests/integration/package-test.sh <v1.0.1 tree>` (`git -c core.autocrlf=false archive v1.0.1`) | Alma podman, EL9 and EL10 | 0 | 48 ok (24 per image) |
+
+The serial-console test matched the kernel banner (`[ 0.000000] Linux
+version 6.12.0-264.16.1.el10_3.x86_64 ...`, seen with
+`--show-output-of-passing-tests`). Finding 2 fixed.
+
+Checks against other code (scratch copies on Alma, via `OZO_VI_UNDER_TEST`):
+
+- Pre-fix script (`91551e5`) with `OZO_VI_TEST_BLOCKDEV=/dev/sda`: 4 fail,
+  the three new socket tests plus "the real block-device check is a plain
+  -b test" (the old script has no such function). Right reasons.
+- `v1.0.1` with `OZO_VI_TEST_BLOCKDEV=/dev/sda`: 30 fail, including the
+  three VI-1 tests. 0 skips.
+- Current script with the block-device check disabled (`if false`): "a
+  VM_DISK that isn't a block device is logged and refused" fails. The seam
+  doesn't hide the check.
+
+Remaining:
+
+1. **Fragile** `tests/unit/config-validation.bats:127` ("the real
+   block-device check refuses a regular file, a character device and a
+   missing path") loops over `${BLOCKDEV}`, which is a real block device
+   when `OZO_VI_TEST_BLOCKDEV` is set. **Verified:** the **current** script
+   with `OZO_VI_TEST_BLOCKDEV=/dev/sda` (the README's old-code command)
+   fails this test (exit 1, 1 of 62). So every old-code check reports one
+   false failure, and KNOWLEDGE.md's "30 fail against 1.0.1" and "the three
+   new socket tests fail" counts include such extras. Fix: use a dedicated
+   regular file (for example `"${BATS_TEST_TMPDIR}/regular-file"`), not
+   `${BLOCKDEV}`. Linny.
+2. **Note:** nothing tests that the real check *accepts* a block device
+   (only the `declare -f` text check guards it). Fine in a container; on
+   the lab VMs a test using `OZO_VI_TEST_BLOCKDEV` or a found node could
+   add it. Low priority. Linny.
+3. **Note:** finding 3 (`partx` asserted) is in the opt-in full-install
+   test, not run here; read only.
+4. **Note:** as in ozo-znap-and-zhip, no "Fixes" section here from Linny;
+   the record is LOG.md and the commit.
+
+Lab left as found: no guests, no loop devices,
+`/var/lib/libvirt/images/` holds only the earlier `cirros.qcow2`.
