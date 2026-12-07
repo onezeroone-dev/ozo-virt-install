@@ -183,7 +183,8 @@ EOF
     cat > "${bin}/stat" <<'EOF'
 #!/bin/bash
 printf 'stat %s\n' "$*" >> "${CALLS}"
-printf '%s\n' "${STUB_STAT:-0 600}"
+[[ "${STUB_STAT_RC:-0}" == 0 ]] || exit "${STUB_STAT_RC}"
+printf '%s\n' "${STUB_STAT-0 600}"
 EOF
 
     chmod 0755 "${bin}"/*

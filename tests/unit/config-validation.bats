@@ -108,15 +108,42 @@ setup() {
     refute_called "plain HTTP"
 }
 
-@test "VI-4: a configuration not owned by root, or writable by others, is warned about" {
-    export STUB_STAT="1000 666"
+@test "VI-4: a configuration not owned by root is refused and not run" {
+    export STUB_STAT="1000 644"
+    printf 'touch "%s"\n' "${BATS_TEST_TMPDIR}/sourced" >> "${CONF}"
     run "${SCRIPT}" "${CONF}"
-    assert_success
-    assert_called "is not owned by root"
-    assert_called "is writable by group or others"
+    assert_failure
+    assert_called "logger -p local0.err -t ozo-virt-install -- Configuration file ${CONF} is not owned by root"
+    refute_called "virt-install ["
+    [[ ! -e "${BATS_TEST_TMPDIR}/sourced" ]]
 }
 
-@test "VI-4: a root-owned 0644 configuration gives no warning" {
+@test "VI-4: a configuration writable by group or others is refused and not run (0666, 0664, 0646)" {
+    local mode
+    printf 'touch "%s"\n' "${BATS_TEST_TMPDIR}/sourced" >> "${CONF}"
+    for mode in 666 664 646
+    do
+        export STUB_STAT="0 ${mode}"
+        : > "${CALLS}"
+        run "${SCRIPT}" "${CONF}"
+        assert_failure
+        assert_called "logger -p local0.err -t ozo-virt-install -- Configuration file ${CONF} is writable by group or others"
+        [[ ! -e "${BATS_TEST_TMPDIR}/sourced" ]]
+    done
+}
+
+@test "VI-4: a configuration whose owner and mode can't be read is refused and not run" {
+    export STUB_STAT=""
+    export STUB_STAT_RC=1
+    printf 'touch "%s"\n' "${BATS_TEST_TMPDIR}/sourced" >> "${CONF}"
+    run "${SCRIPT}" "${CONF}"
+    assert_failure
+    assert_called "logger -p local0.err -t ozo-virt-install -- Could not read the owner and mode of ${CONF}"
+    refute_called "is not owned by root"
+    [[ ! -e "${BATS_TEST_TMPDIR}/sourced" ]]
+}
+
+@test "VI-4: a root-owned 0644 configuration is accepted" {
     export STUB_STAT="0 644"
     run "${SCRIPT}" "${CONF}"
     assert_success

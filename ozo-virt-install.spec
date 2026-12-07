@@ -45,7 +45,9 @@ install -D -p -m 0700 ozo-virt-install.sh %{buildroot}%{_sbindir}/ozo-virt-insta
 - Security: the example installs over HTTPS; change http:// to https:// in
   OS_LOCATION and OS_KICKSTART of existing configurations yourself
 - Refuse a VM disk that is mounted, swap, held by LVM or RAID, or used by another guest
-- Validate configuration values; warn about plain-HTTP sources and unsafe config files
+- Validate configuration values; warn about plain-HTTP sources
+- Security: refuse configuration files not owned by root or writable by others
+- System log tag is now ozo-virt-install (journalctl -t finds it)
 - Show output and log virt-install errors instead of discarding them
 - Don't start libvirtd on hosts that use the modular libvirt daemons; start
   the virtqemud, virtnetworkd and virtstoraged sockets there instead

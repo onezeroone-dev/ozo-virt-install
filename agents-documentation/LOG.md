@@ -2,6 +2,14 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-07 (the human's cross-repo decisions)
+
+Agents: the consultant (changes, commits), Contesta (audit and official run).
+
+- The human decided: rename the log tags, refuse unsafe configuration files in every tool, and say "no Debian package yet". The log tag is now `ozo-virt-install` (D3); `journalctl -t` finds it; README, CHANGELOG and spec updated.
+- An unsafe configuration file is now refused, not warned about (D4); README says "no Debian package yet". Contesta's V1–V3 gaps in the VI-4 tests closed (exact logged lines, 0664 and 0646, stat failure not sourced); her surviving mutants now fail.
+- New unit test fails on the previous code. Contesta: units 64/64 on AlmaLinux 10 and Debian 13, journal-reading integration tests rerun; **Green and sound**.
+
 ## 2026-12-06 (development cycle to 1.1.0; consultant's handoff)
 
 Agents: the consultant (coordination, commits), Linny (lab set-up, review, tests, fixes), PaulBlart (security review), Lawra (licence review), Commela (docs pass), Contesta (test audit and final run).

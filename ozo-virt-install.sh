@@ -26,7 +26,7 @@ function ozo-log {
     if [[ -n "${MESSAGE:-}" ]]
     then
         # Message is not null; log the MESSAGE with LEVEL and show it to the operator
-        logger -p "local0.${LOGLEVEL}" -t "OZO Virt-Install" -- "${MESSAGE}"
+        logger -p "local0.${LOGLEVEL}" -t "ozo-virt-install" -- "${MESSAGE}"
         printf '%s: %s\n' "${LOGLEVEL}" "${MESSAGE}" >&2
     fi
 }
@@ -177,25 +177,32 @@ function ozo-virt-install-is-block-device {
 
 function ozo-virt-install-check-configuration-file {
     # Function   : ozo-virt-install-check-configuration-file
-    # Description: Warns if the configuration file (which is run as root when it is sourced) is not owned by root or can be written by group or others.
+    # Description: Checks that the configuration file (which is run as root when it is sourced) is owned by root and not writable by group or others. Returns 0 (TRUE) if it is safe and 1 (FALSE) if it is not, or if its owner and mode can't be read.
     # Control variables
-    local OWNER MODE
-    # Determine if the owner and mode can be read
-    if read -r OWNER MODE < <(stat -L -c '%u %a' "${CONFIGURATION}")
+    local OWNER MODE RETURN=0
+    # Determine if the owner and mode can't be read
+    if ! read -r OWNER MODE < <(stat -L -c '%u %a' "${CONFIGURATION}")
     then
-        # Owner and mode were read; determine if the owner is not root
-        if [[ "${OWNER}" != "0" ]]
-        then
-            # Owner is not root; log a warning
-            LEVEL="warning" MESSAGE="Configuration file ${CONFIGURATION} is not owned by root; it is run as root. Use chown root: ${CONFIGURATION}." ozo-log
-        fi
-        # Determine if group or others can write to the file
-        if (( (8#${MODE} & 8#022) != 0 ))
-        then
-            # File is writable by group or others; log a warning
-            LEVEL="warning" MESSAGE="Configuration file ${CONFIGURATION} is writable by group or others; it is run as root. Use chmod go-w ${CONFIGURATION}." ozo-log
-        fi
+        # Owner and mode can't be read; log and return
+        LEVEL="err" MESSAGE="Could not read the owner and mode of ${CONFIGURATION}; refusing to use it." ozo-log
+        return 1
     fi
+    # Determine if the owner is not root
+    if [[ "${OWNER}" != "0" ]]
+    then
+        # Owner is not root; log
+        LEVEL="err" MESSAGE="Configuration file ${CONFIGURATION} is not owned by root; it is run as root, so refusing to use it. Use chown root: ${CONFIGURATION}." ozo-log
+        RETURN=1
+    fi
+    # Determine if group or others can write to the file
+    if (( (8#${MODE} & 8#022) != 0 ))
+    then
+        # File is writable by group or others; log
+        LEVEL="err" MESSAGE="Configuration file ${CONFIGURATION} is writable by group or others; it is run as root, so refusing to use it. Use chmod go-w ${CONFIGURATION}." ozo-log
+        RETURN=1
+    fi
+    # Return
+    return "${RETURN}"
 }
 
 function ozo-virt-install-check-libvirt {
@@ -374,8 +381,13 @@ function ozo-virt-install-validate-configuration {
         # Configuration provided; determine if it exists and is readable
         if [[ -f "${CONFIGURATION}" && -r "${CONFIGURATION}" ]]
         then
-            # Configuration exists; warn about unsafe ownership or mode, then source it without set -u, so that a configuration written for earlier versions keeps working
-            ozo-virt-install-check-configuration-file
+            # Configuration exists; determine if its ownership or mode is unsafe
+            if ! ozo-virt-install-check-configuration-file
+            then
+                # Ownership or mode is unsafe; return without running it
+                return 1
+            fi
+            # Ownership and mode are safe; source it without set -u, so that a configuration written for earlier versions keeps working
             set +u
             # shellcheck source=/dev/null
             source "${CONFIGURATION}"

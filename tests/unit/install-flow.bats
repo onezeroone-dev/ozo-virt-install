@@ -125,6 +125,6 @@ setup() {
     export STUB_VI_RC=1
     run "${SCRIPT}" "${CONF}"
     assert_failure 1
-    assert_called "logger -p local0.err -t OZO Virt-Install -- virt-install: ERROR    stub virt-install failure"
+    assert_called "logger -p local0.err -t ozo-virt-install -- virt-install: ERROR    stub virt-install failure"
     assert_output --partial "stub virt-install failure"
 }

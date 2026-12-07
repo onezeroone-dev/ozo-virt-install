@@ -25,3 +25,30 @@ supersedes the old one, and note that in the old entry.
   interim stopgaps are needed.
 - **Revisit if:** A fix changes what operators see in a way the human hasn't
   approved; raise it rather than shipping it.
+
+## D3: Log tag `ozo-virt-install` instead of `OZO Virt-Install` (2026-12-07)
+
+- **Decision:** The syslog tag is the package name, `ozo-virt-install`. Message texts
+  are unchanged.
+- **Alternatives:** Keep the old tag and document `journalctl -g` (the
+  2026-12-06 state).
+- **Why:** Decided by the human on 2026-12-07, for all four OZO Systems
+  Automation tools. The old tag contains a space, so journald never set
+  `SYSLOG_IDENTIFIER` and `journalctl -t` could never find the messages.
+  No live deployments exist, so no operator filters break; the CHANGELOG
+  and README still tell operators to update searches for the old tag.
+  Folded into the unreleased version on `development`.
+- **Revisit if:** Never expected; a further rename would break filters.
+
+## D4: Refuse unsafe configuration files, like the other three tools (2026-12-07)
+
+- **Decision:** A configuration file not owned by root, writable by group or
+  others, or whose owner and mode can't be read is refused (error, exit 1,
+  never sourced). 1.1.0 had only warned (VI-4).
+- **Alternatives:** Keep warning.
+- **Why:** Decided by the human on 2026-12-07, for consistency with
+  ozo-znap-and-zhip, ozo-rdiff-backup and ozo-mariadb-backup: the file is run
+  as code by root. Folded into the unreleased 1.1.0, which is already a
+  minor bump.
+- **Revisit if:** An operator needs a non-root-owned configuration (for
+  example a managed file share); that would be an opt-in, not a default.

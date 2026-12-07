@@ -45,10 +45,10 @@ dnf -y install ozo-virt-install
 ```
 
 ### Debian
-The package is built for Enterprise Linux only; there's no Debian package.
+There's no Debian package yet.
 
 ## Configuration
-Using `/etc/ozo-virt-install.conf.d/ozo-virt-install-guest-example.conf` as a template, create a configuration file for each guest you want to build, for example `/etc/ozo-virt-install.conf.d/web01.conf`. The script runs the file as code, as `root`, so keep it owned by `root` and not writable by group or others; the script warns if it isn't.
+Using `/etc/ozo-virt-install.conf.d/ozo-virt-install-guest-example.conf` as a template, create a configuration file for each guest you want to build, for example `/etc/ozo-virt-install.conf.d/web01.conf`. The script runs the file as code, as `root`, so it must be owned by `root` and not writable by group or others; the script refuses a file that isn't (fix it with `chown root:` and `chmod go-w`).
 
 Required settings:
 
@@ -98,11 +98,13 @@ Run the script as `root`, with the path to one guest's configuration file. Becau
 This checks `web01.conf`, creates the guest, starts the installation and sets the guest to start with the host. When it finishes, it lists all guests and shows the command for connecting to the new guest's console, `virsh console <VM_HOSTNAME>`.
 
 ## Outputs
-Progress and errors are shown on the terminal and written to the system log with facility `local0` and the tag `OZO Virt-Install`. Because the tag contains a space, `journalctl -t "OZO Virt-Install"` doesn't find these messages; search the message text instead:
+Progress and errors are shown on the terminal and written to the system log with facility `local0` and the tag `ozo-virt-install`. Find them with `journalctl -t`:
 
 ```bash
-journalctl -g "OZO Virt-Install" --since today
+journalctl -t ozo-virt-install --since today
 ```
+
+Version 1.0.x used the tag `OZO Virt-Install`, which `journalctl -t` can't find because of the space; if your monitoring searches for it, change it to `ozo-virt-install`.
 
 The exit status is 0 on success and 1 on any failure.
 

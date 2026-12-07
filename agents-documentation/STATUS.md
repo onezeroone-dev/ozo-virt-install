@@ -1,6 +1,6 @@
 # Status: resume here
 
-Last handoff: 2026-12-06
+Last handoff: 2026-12-07
 
 Version **1.1.0** is finished on `development`, not merged or released. The
 2026-12-06 cycle (decision D2) did the M2 review, fixed every confirmed bug
@@ -20,6 +20,13 @@ AlmaLinux 10, Debian 13 and a clean non-root container (0 skips); live KVM
 4/4 on the nested lab VM (full install opt-in, skipped); package test on
 EL9 and EL10 (1.0.1 → 1.1.0) passes. Commands: README "Testing" and
 KNOWLEDGE.md.
+
+**2026-12-07 (the human's decisions):** log tag renamed to `ozo-virt-install` (D3);
+an unsafe configuration file is now refused, not warned about (D4); the
+README says "no Debian package yet". Unit 64/64 on AlmaLinux 10 and
+Debian 13; the three new VI-4 tests fail on the previous code. Live KVM and
+package tests not rerun (only the config check and the tag changed).
+Contesta audited and reran them: **Green and sound**.
 
 ## Blocker
 
@@ -56,9 +63,5 @@ None. Release waits on the human (steps 2 and 3).
 
 ## Open questions
 
-- VI-4: a config not owned by root, or writable by others, gets a
-  **warning**; refuse instead? (ozo-znap-and-zhip refuses.)
 - File-backed (qcow2) disks, or block devices only as now?
 - Ship `/usr/sbin/ozo-virt-install` as a symlink to the `.sh` command?
-- The log tag has a space, so `journalctl -t` never matched; the README
-  documents `journalctl -g`. Change the tag?
