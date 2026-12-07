@@ -2,6 +2,14 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-07, later (the human's answers to the open questions; consultant's handoff)
+
+Agents: the consultant (coordination, commits, package reruns), Linny (UEFI, qcow2, link, kickstart fix, test fixes), Commela (docs pass, 2.0.0 renumbering), Contesta (audit, official run, UEFI + qcow2 full install).
+
+- Done: the human's decisions D3-D8 (log tag; refuse unsafe configs; VM_BOOT uefi; qcow2 disks; /usr/sbin link; 2.0.0).
+- Contesta: Green (unit 94, package EL9/EL10, live UEFI + qcow2 7/7); her findings 2, 3 and 7 fixed (unit 96). The renumbering broke the package test's hard-coded version; it now reads the spec (consultant); package rerun passes.
+- Nothing merged or released; open questions for the human are in STATUS.md.
+
 ## 2026-12-07 (the human's cross-repo decisions)
 
 Agents: the consultant (changes, commits), Contesta (audit and official run).

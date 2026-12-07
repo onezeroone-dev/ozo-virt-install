@@ -67,6 +67,34 @@ setup() {
     assert_called "[--osinfo] [almalinux10]"
 }
 
+@test "without VM_BOOT, --boot is menu=on only (unchanged behaviour)" {
+    run "${SCRIPT}" "${CONF}"
+    assert_success
+    assert_called "[--boot] [menu=on]"
+    refute_called "uefi"
+    refute_called "firmware="
+}
+
+@test "VM_BOOT=uefi passes --boot uefi,menu=on" {
+    ozo_write_config VM_BOOT=uefi
+    run "${SCRIPT}" "${CONF}"
+    assert_success
+    assert_called "[--boot] [uefi,menu=on]"
+}
+
+@test "an invalid VM_BOOT (including bios, which libvirt on EL10 can't select) is named and nothing is installed" {
+    local bad
+    for bad in efi bios
+    do
+        : > "${CALLS}"
+        ozo_write_config VM_BOOT="${bad}"
+        run "${SCRIPT}" "${CONF}"
+        assert_failure 1
+        assert_called "VM_BOOT '${bad}' must be uefi, or unset for the default firmware (BIOS)."
+        refute_called "virt-install ["
+    done
+}
+
 @test "autostart failure: exit 1" {
     export STUB_VIRSH_AUTOSTART=1
     run "${SCRIPT}" "${CONF}"

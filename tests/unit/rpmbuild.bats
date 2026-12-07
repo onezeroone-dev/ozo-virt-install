@@ -115,3 +115,12 @@ EOF
     run find "${TMPDIR}" -mindepth 1
     assert_output ""
 }
+
+@test "the spec ships /usr/sbin/ozo-virt-install as a relative link to ozo-virt-install.sh" {
+    # The package test (tests/integration/package-test.sh) checks the installed link
+    local spec="${REPO_ROOT}/ozo-virt-install.spec"
+    grep -qx 'ln -s ozo-virt-install.sh %{buildroot}%{_sbindir}/ozo-virt-install' "${spec}"
+    grep -qx '%{_sbindir}/ozo-virt-install' "${spec}"
+    # The .sh command is still packaged
+    grep -qx '%attr(0700,root,root) %{_sbindir}/ozo-virt-install.sh' "${spec}"
+}

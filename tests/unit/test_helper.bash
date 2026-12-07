@@ -13,8 +13,11 @@
 # replaced by a test version that accepts only "${BLOCKDEV}": a regular file
 # under the test's temporary directory, so no real device node is involved.
 # "${SCRIPT}" is a small runner that sources the script (which runs its main
-# function only when executed), swaps that one function and calls
-# ozo-virt-install-main.
+# function only when executed), swaps that function and
+# ozo-virt-install-images-dir (so qcow2 disk files live in "${IMAGES}", a
+# temporary directory, instead of /var/lib/libvirt/images; the runner reads
+# it from OZO_VI_TEST_IMAGES) and calls
+# ozo-virt-install-main. qemu-img and losetup are stubbed as well.
 #
 # Optional settings:
 #   OZO_VI_UNDER_TEST     another copy of ozo-virt-install.sh to test, for
@@ -45,6 +48,9 @@ source "${SCRIPT_UNDER_TEST}"
 function ozo-virt-install-is-block-device {
     if [[ -n "${OZO_VI_TEST_BLOCKDEV:-}" ]]; then [[ -b "${1}" ]]; return; fi
     [[ "${1}" == "${BLOCKDEV}" ]]
+}
+function ozo-virt-install-images-dir {
+    printf '%s\n' "${OZO_VI_TEST_IMAGES}"
 }
 ozo-virt-install-main "$@"
 exit $?
@@ -156,6 +162,8 @@ if grep -qxF -- "${name}" "${DOMAINS}" 2>/dev/null; then
     exit 1
 fi
 if [[ "${STUB_VI_DEFINES:-0}" == 1 ]]; then printf '%s\n' "${name}" >> "${DOMAINS}"; fi
+# STUB_VI_CREATES: a disk file virt-install creates before it fails or succeeds
+if [[ -n "${STUB_VI_CREATES:-}" ]]; then : > "${STUB_VI_CREATES}"; fi
 if [[ "${STUB_VI_RC:-0}" != 0 ]]; then echo "ERROR    stub virt-install failure" >&2; fi
 echo "Starting install..."
 exit "${STUB_VI_RC:-0}"
@@ -178,6 +186,21 @@ case "${col}" in
     FSTYPE)     printf '%b' "${STUB_LSBLK_FSTYPE:-\n}" ;;
 esac
 exit "${STUB_LSBLK_RC:-0}"
+EOF
+
+    cat > "${bin}/qemu-img" <<'EOF'
+#!/bin/bash
+# STUB_QEMU_IMG_INFO: what "qemu-img info" prints; STUB_QEMU_IMG_RC: its exit status.
+printf 'qemu-img %s\n' "$*" >> "${CALLS}"
+printf '%b' "${STUB_QEMU_IMG_INFO:-image: x\nfile format: qcow2\nvirtual size: 24 GiB\n}"
+exit "${STUB_QEMU_IMG_RC:-0}"
+EOF
+
+    cat > "${bin}/losetup" <<'EOF'
+#!/bin/bash
+# STUB_LOSETUP_J: what "losetup -j FILE" prints (empty: no loop device).
+printf 'losetup %s\n' "$*" >> "${CALLS}"
+printf '%b' "${STUB_LOSETUP_J:-}"
 EOF
 
     cat > "${bin}/stat" <<'EOF'
@@ -230,6 +253,11 @@ ozo_common_setup() {
     export CALLS="${BATS_TEST_TMPDIR}/calls.log"
     export DOMAINS="${BATS_TEST_TMPDIR}/domains"
     export CONF="${BATS_TEST_TMPDIR}/guest.conf"
+    # The image directory for qcow2 disk files (the runner's stand-in for /var/lib/libvirt/images), resolved as the script resolves it.
+    # The runner reads OZO_VI_TEST_IMAGES, not IMAGES: a "local" in the script with the same name would hide it.
+    mkdir -p "${BATS_TEST_TMPDIR}/images"
+    IMAGES="$(readlink -f -- "${BATS_TEST_TMPDIR}/images")"
+    export IMAGES OZO_VI_TEST_IMAGES="${IMAGES}"
     : > "${CALLS}"
     : > "${DOMAINS}"
     ozo_set_blockdev

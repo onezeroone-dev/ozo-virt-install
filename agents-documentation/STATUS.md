@@ -2,66 +2,64 @@
 
 Last handoff: 2026-12-07
 
-Version **1.1.0** is finished on `development`, not merged or released. The
-2026-12-06 cycle (decision D2) did the M2 review, fixed every confirmed bug
-and PaulBlart's this-cycle security items, added the first test suite, and
-had Lawra (licence), Commela (docs, `SECURITY.md`) and Contesta (tests)
-review it. The serious bug is fixed: a name clash no longer destroys and
-undefines the existing guest. Also fixed: in-use block devices are refused;
-modular libvirt hosts (EL9/EL10) get `virtqemud`, `virtnetworkd` and
-`virtstoraged` sockets started instead of `libvirtd`; errors are logged.
-Minor bump for two optional settings, `VM_CPU` and `VM_OSINFO` (EL10 needs
-`VM_OSINFO="almalinux10"`). Reviews: [CODE](REVIEW-2026-12-06-CODE.md),
-[SECURITY](REVIEW-2026-12-06-SECURITY.md),
-[LICENCE](REVIEW-2026-12-06-LICENCE.md), [TESTS](REVIEW-2026-12-06-TESTS.md).
+Version **2.0.0** is finished on `development`, not merged or released. It
+was prepared as 1.1.0; the human renumbered it 2.0.0 on 2026-12-07 (D8).
+Existing configurations keep working.
 
-**Contesta's final run (2026-12-06): Green and sound.** Unit 62/62 on
-AlmaLinux 10, Debian 13 and a clean non-root container (0 skips); live KVM
-4/4 on the nested lab VM (full install opt-in, skipped); package test on
-EL9 and EL10 (1.0.1 → 1.1.0) passes. Commands: README "Testing" and
-KNOWLEDGE.md.
+- **2026-12-06 cycle (D2):** review, first test suite, every confirmed bug
+  fixed; the serious one: a name clash no longer destroys and undefines the
+  existing guest. In-use block devices refused; modular libvirt sockets;
+  errors logged; `VM_CPU` and `VM_OSINFO`. Reviews:
+  [CODE](REVIEW-2026-12-06-CODE.md), [SECURITY](REVIEW-2026-12-06-SECURITY.md),
+  [LICENCE](REVIEW-2026-12-06-LICENCE.md), [TESTS](REVIEW-2026-12-06-TESTS.md).
+- **2026-12-07, the human's decisions (Linny):** log tag `ozo-virt-install`
+  (D3); unsafe configuration files refused (D4); `VM_BOOT="uefi"` (D5; no
+  `bios` value, which fails on EL10's libvirt; unset is BIOS as before);
+  qcow2 file disks under `/var/lib/libvirt/images` with `VM_DISK_SIZE` (D6);
+  `/usr/sbin/ozo-virt-install` link (D7). The kickstart library's guests now
+  use `reqpart` (its D17), so full installs work on BIOS and UEFI.
 
-**2026-12-07 (the human's decisions):** log tag renamed to `ozo-virt-install` (D3);
-an unsafe configuration file is now refused, not warned about (D4); the
-README says "no Debian package yet". Unit 64/64 on AlmaLinux 10 and
-Debian 13; the three new VI-4 tests fail on the previous code. Live KVM and
-package tests not rerun (only the config check and the tag changed).
-Contesta audited and reran them: **Green and sound**.
+**Contesta's official run (2026-12-07): Green.** Unit 94/94 on AlmaLinux
+10, Debian 13 and a clean non-root container; package test EL9 and EL10
+(link and `qemu-img` checks); live full install UEFI + qcow2 7/7 (ESP made
+by `reqpart`, checked by hand). Linny's earlier full installs: BIOS + qcow2
+and UEFI + loop device, 7/7 each. Her findings 2 (hollow `VM_DISK_SIZE`
+format test), 3 (cleanup sparing another guest's file) and 7 are fixed and
+proven against her mutants: unit 96/96 on both VMs. After the renumbering
+the package test's hard-coded version was replaced by the spec's; package
+test passes on EL9 and EL10.
 
 ## Blocker
 
-None. Release waits on the human (steps 2 and 3).
+None. Release waits on the human (steps 1 and 2).
 
 ## Next steps
 
-1. **Linny, test follow-ups from Contesta's final run** (none blocks a
-   release): `tests/unit/config-validation.bats:127` loops over
-   `${BLOCKDEV}`, a real device whenever `OZO_VI_TEST_BLOCKDEV` is set, so
-   every old-code check reports one false failure: use a dedicated regular
-   file, then correct the old-code counts in KNOWLEDGE.md. Nothing tests that
-   the real check *accepts* a block device (only the `declare -f` text check).
-2. **The human:** full guest installs fail because the library's
-   `ozo-almalinux-10-guest-ks.cfg` is UEFI-only and virt-install 5.1 makes
-   BIOS guests. Choose `reqpart` in ozo-kickstart-library (noted in its
-   STATUS) and/or a new optional UEFI setting here; then run
-   `OZO_VI_FULL_INSTALL=1` live test on `ozo-lab-alma10`.
-3. **Release:** run `merge-release` (1.1.0). Release notes must say existing
-   EL10 configs need `VM_OSINFO="almalinux10"` and should switch
-   `OS_LOCATION`/`OS_KICKSTART` to `https://`. Then copy the spec to
-   `~/Git/Orchestrator/ozo-rpmbuild/SPECS/` and build on both RPMBuild hosts
-   with `bash ozo-rpmbuild.sh` (first run of the rewritten script and its
-   signing path on the real hosts: watch it).
+1. **Publish the kickstart fix first:** merge ozo-kickstart-library's
+   `development` to `main` (that publishes it). Until then the published
+   `ozo-almalinux-10-guest-ks.cfg` works only with `VM_BOOT="uefi"`.
+2. **Release:** run `merge-release` (2.0.0), then build on both RPMBuild
+   hosts with `bash ozo-rpmbuild.sh` (first real signing run: watch it).
+   Release notes: EL10 configs need `VM_OSINFO="almalinux10"` (they never
+   worked under 1.0.1 without it, so say so plainly); switch `OS_LOCATION`
+   and `OS_KICKSTART` to `https://`; configuration files must be root-owned.
+3. **Linny, small (Contesta's finding 9):** in qcow2 mode the live full
+   install only checks the file size; assert `/boot/efi` through
+   `virsh domfsinfo` when `OZO_VI_BOOT=uefi`.
 
 ## Done but unverified
 
 - `ozo-rpmbuild.sh` with signing on the real build hosts.
-- A full script run on a real host not rebooted since libvirt was installed
-  (the socket start was verified in a systemd container).
-- Whether the kickstart's `network --bootproto=dhcp --hostname=almalinux`
-  overrides `VM_IP`/`VM_HOSTNAME` in the installed guest (needs a finished
-  install; Inferred).
+- A full install on a physical KVM host (nested only), and BIOS with a block
+  device (each half covered separately).
+- Which edk2 variant `--boot uefi` picks: Contesta saw the OVMF secboot
+  loader on Alma 10.
 
 ## Open questions
 
-- File-backed (qcow2) disks, or block devices only as now?
-- Ship `/usr/sbin/ozo-virt-install` as a symlink to the `.sh` command?
+- The installed guest's network comes from the kickstart (DHCP, host name
+  `almalinux`), not `VM_IP`/`VM_HOSTNAME` (Verified 2026-12-07). Should the
+  guest kickstarts or ozo-virt-install carry the static address into the
+  installed system?
+- Commela added a short "Upgrading to 2.0.0" section to the README (it had
+  no upgrade note). Keep it?

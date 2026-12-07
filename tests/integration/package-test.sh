@@ -78,12 +78,17 @@ in_container() {
         check "upgrade wrote the new example as .rpmnew" test -f "${conf}/ozo-virt-install-guest-example.conf.rpmnew"
         check "upgrade kept the operator's own guest config" grep -q mine "${conf}/mine.conf"
         check "the command name is unchanged" test -x /usr/sbin/ozo-virt-install.sh
-        check "the new script is installed" grep -q '^# Version    : 1.1' /usr/sbin/ozo-virt-install.sh
-        check "dependencies were pulled in" rpm -q virt-install libvirt-client util-linux
+        check "upgrade added the ozo-virt-install link" test "$(readlink /usr/sbin/ozo-virt-install)" = ozo-virt-install.sh
+        # The new script's header names the version in the new spec (read, not hard-coded, so a renumbering needs no test edit)
+        local newver
+        newver="$(sed -n 's/^Version: *//p' /root/new/ozo-virt-install.spec)"
+        check "the new script is installed (version ${newver})" grep -qx "# Version    : ${newver}" /usr/sbin/ozo-virt-install.sh
+        check "dependencies were pulled in" rpm -q virt-install libvirt-client util-linux qemu-img
         check "erase" dnf -y -q remove ozo-virt-install
         check "erase kept the operator's own guest config" test -f "${conf}/mine.conf"
         check "erase saved the edited example as .rpmsave" test -f "${conf}/ozo-virt-install-guest-example.conf.rpmsave"
         check "erase removed the script" test ! -e /usr/sbin/ozo-virt-install.sh
+        check "erase removed the link" test ! -L /usr/sbin/ozo-virt-install
         rm -rf "${conf}"
     fi
 
@@ -100,7 +105,16 @@ in_container() {
     out="$(/usr/sbin/ozo-virt-install.sh 2>&1)" || rc=$?
     check "no-argument run exits 1" test "${rc}" = 1
     check "no-argument run prints the usage" grep -q 'Please specify a configuration file' <<< "${out}"
+    # The command without .sh: a relative link, owned by the package, that runs the same script
+    check "/usr/sbin/ozo-virt-install is a relative link to ozo-virt-install.sh" \
+        test -L /usr/sbin/ozo-virt-install -a "$(readlink /usr/sbin/ozo-virt-install)" = ozo-virt-install.sh
+    check "the link is owned by the package" test "$(rpm -qf /usr/sbin/ozo-virt-install)" = "$(rpm -q ozo-virt-install)"
+    rc=0
+    out="$(/usr/sbin/ozo-virt-install 2>&1)" || rc=$?
+    check "no-argument run through the link exits 1" test "${rc}" = 1
+    check "no-argument run through the link prints the usage" grep -q 'Please specify a configuration file' <<< "${out}"
     check "clean erase" dnf -y -q remove ozo-virt-install
+    check "erase removed the link" test ! -L /usr/sbin/ozo-virt-install
     check "erase removed the config directory" test ! -e "${conf}"
     echo "== EL${rhel}: all package checks passed"
 }

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Script Name: ozo-virt-install.sh
-# Version    : 1.1.0
+# Version    : 2.0.0
 # Description: This script assists with virtual server deployment using virt-install to define and start a guest (domain) on a Linux KVM host.
 # Usage      : /usr/sbin/ozo-virt-install.sh /path/to/guest.conf
 # Author     : Andy Lievertz <alievertz@onezeroone.dev>
@@ -129,6 +129,20 @@ function ozo-virt-install-validate-values {
         LEVEL="err" MESSAGE="VM_CPUS '${VM_CPUS}' must be a number of virtual CPUs." ozo-log
         RETURN=1
     fi
+    # Determine if VM_BOOT is set and is not "uefi"
+    if [[ -n "${VM_BOOT:-}" && "${VM_BOOT}" != "uefi" ]]
+    then
+        # VM_BOOT is not valid; log
+        LEVEL="err" MESSAGE="VM_BOOT '${VM_BOOT}' must be uefi, or unset for the default firmware (BIOS)." ozo-log
+        RETURN=1
+    fi
+    # Determine if VM_DISK_SIZE is set and is not a whole number of GiB
+    if [[ -n "${VM_DISK_SIZE:-}" && ! "${VM_DISK_SIZE}" =~ ^[1-9][0-9]*$ ]]
+    then
+        # VM_DISK_SIZE is not valid; log
+        LEVEL="err" MESSAGE="VM_DISK_SIZE '${VM_DISK_SIZE}' must be a whole number of GiB." ozo-log
+        RETURN=1
+    fi
     # Control variable
     local VARNAME
     # Iterate over the values that must not contain commas or spaces
@@ -173,6 +187,173 @@ function ozo-virt-install-is-block-device {
 
     # Return 0 if the argument is a block device and 1 if not
     [[ -b "${1}" ]]
+}
+
+function ozo-virt-install-images-dir {
+    # Function   : ozo-virt-install-images-dir
+    # Description: Prints the directory that qcow2 disk files must be in: libvirt's default image directory, whose SELinux label (virt_image_t on Enterprise Linux) lets QEMU use the files. It is a function of its own so that the unit tests can replace it with a temporary directory.
+
+    # Print the directory
+    printf '%s\n' "/var/lib/libvirt/images"
+}
+
+function ozo-virt-install-check-disk-file-path {
+    # Function   : ozo-virt-install-check-disk-file-path
+    # Description: Checks a qcow2 disk file's path before anything else is done with it: a plain path under the image directory whose directory exists, and either an existing regular file or a VM_DISK_SIZE to create it with. Sets DISK_PATH (the resolved path) and DISK_CREATE (1 if the file is to be created). Returns 0 (TRUE) if the path is acceptable and 1 (FALSE) if not.
+
+    # Control variables
+    local IMAGESDIR
+    # Set the image directory, resolved in case it is a symbolic link, and resolve VM_DISK (the file need not exist)
+    IMAGESDIR="$(readlink -m -- "$(ozo-virt-install-images-dir)")"
+    DISK_PATH="$(readlink -m -- "${VM_DISK}")"
+    # Determine if the image directory is not an absolute path other than / (never expected; it guards the check below)
+    if [[ "${IMAGESDIR}" != /?* ]]
+    then
+        # Image directory is unusable; log and return
+        LEVEL="err" MESSAGE="Unable to determine the image directory for VM disk file ${VM_DISK}." ozo-log
+        return 1
+    fi
+    # Determine if VM_DISK or the path it resolves to is not an absolute path of plain characters (the resolved path is also matched as a pattern when looking for processes that have the file open)
+    if [[ ! "${VM_DISK}" =~ ^/[A-Za-z0-9._/@+-]+$ || ! "${DISK_PATH}" =~ ^/[A-Za-z0-9._/@+-]+$ ]]
+    then
+        # Path is not plain; log and return
+        LEVEL="err" MESSAGE="VM disk file ${VM_DISK} must be an absolute path of letters, digits and . _ / @ + - only." ozo-log
+        return 1
+    fi
+    # Determine if the resolved path is not inside the image directory
+    if [[ "${DISK_PATH}" != "${IMAGESDIR}"/* ]]
+    then
+        # Path is outside the image directory; log and return
+        LEVEL="err" MESSAGE="VM disk file ${VM_DISK} must be in ${IMAGESDIR} or a directory below it, where SELinux and libvirt let QEMU use it." ozo-log
+        return 1
+    fi
+    # Determine if the file's directory does not exist
+    if [[ ! -d "${DISK_PATH%/*}" ]]
+    then
+        # Directory does not exist; log and return
+        LEVEL="err" MESSAGE="Directory ${DISK_PATH%/*} for VM disk file ${VM_DISK} does not exist; create it first." ozo-log
+        return 1
+    fi
+    # Determine if the file exists
+    if [[ -e "${DISK_PATH}" ]]
+    then
+        # File exists; determine if it is not a regular file
+        if [[ ! -f "${DISK_PATH}" ]]
+        then
+            # File is not a regular file; log and return
+            LEVEL="err" MESSAGE="VM disk file ${VM_DISK} exists but is not a regular file." ozo-log
+            return 1
+        fi
+        # File is a regular file; determine if a size is set, which is not used
+        if [[ -n "${VM_DISK_SIZE:-}" ]]
+        then
+            # Size is set; warn that the existing file is used as it is
+            LEVEL="warning" MESSAGE="VM disk file ${VM_DISK} exists, so it is used as it is and VM_DISK_SIZE is ignored." ozo-log
+        fi
+        DISK_CREATE=0
+    else
+        # File does not exist; determine if no size is set to create it with
+        if [[ -z "${VM_DISK_SIZE:-}" ]]
+        then
+            # Size is not set; log and return
+            LEVEL="err" MESSAGE="VM disk file ${VM_DISK} does not exist; set VM_DISK_SIZE (in GiB) to create it." ozo-log
+            return 1
+        fi
+        DISK_CREATE=1
+    fi
+    # Return
+    return 0
+}
+
+function ozo-virt-install-check-disk-guests {
+    # Function   : ozo-virt-install-check-disk-guests
+    # Description: Refuses a disk that is a disk of another guest. Arguments: the resolved path of the disk and the word that describes it in messages ("device" or "file"). Returns 0 (TRUE) if no guest uses it and 1 (FALSE) if one does or the guests can't be listed.
+
+    # Control variables
+    local RETURN=0 LINES GUEST SOURCE
+    # Determine if the guests can't be listed
+    if ! LINES="$(ozo-virt-install-list-guests)"
+    then
+        # Guests can't be listed; log and return
+        LEVEL="err" MESSAGE="Unable to list the existing guests." ozo-log
+        return 1
+    fi
+    # Iterate over the guests to find any that uses the disk
+    while read -r GUEST
+    do
+        # Skip blank names
+        [[ -n "${GUEST}" ]] || continue
+        # Iterate over the guest's disk sources
+        while read -r SOURCE
+        do
+            # Determine if the source is this disk
+            if [[ "${SOURCE}" == /* && "$(readlink -f -- "${SOURCE}")" == "${1}" ]]
+            then
+                # Disk is used by this guest; log
+                LEVEL="err" MESSAGE="VM disk ${2} ${VM_DISK} is used by guest ${GUEST}." ozo-log
+                RETURN=1
+            fi
+        done < <(virsh domblklist --details "${GUEST}" 2> /dev/null | awk 'NR > 2 { print $4 }')
+    done <<< "${LINES}"
+    # Return
+    return ${RETURN}
+}
+
+function ozo-virt-install-check-disk-file {
+    # Function   : ozo-virt-install-check-disk-file
+    # Description: Refuses a qcow2 disk file that is in use or unsafe: a disk of another guest, open in any process (such as a running QEMU), attached to a loop device, not in qcow2 format, or with a backing file or external data file (which would give the guest a second file). A file that is still to be created is only checked against the other guests. Returns 0 (TRUE) if the file can be used and 1 (FALSE) if not.
+
+    # Control variables
+    local RETURN=0 INFO
+    # Determine if another guest uses the file (even one that does not exist yet)
+    if ! ozo-virt-install-check-disk-guests "${DISK_PATH}" "file"
+    then
+        # A guest uses the file, or the guests can't be listed; set return
+        RETURN=1
+    fi
+    # Determine if the file is still to be created; nothing more to check
+    if [[ "${DISK_CREATE}" == 1 ]]
+    then
+        # File is to be created; return
+        return ${RETURN}
+    fi
+    # Determine if any process has the file open (root can read every process's descriptors)
+    if [[ -n "$(find /proc/[0-9]*/fd -maxdepth 1 -lname "${DISK_PATH}" -print -quit 2> /dev/null)" ]]
+    then
+        # File is open; log
+        LEVEL="err" MESSAGE="VM disk file ${VM_DISK} is open in another process (for example a running guest)." ozo-log
+        RETURN=1
+    fi
+    # Determine if the file is attached to a loop device
+    if [[ -n "$(losetup -j "${DISK_PATH}" 2> /dev/null)" ]]
+    then
+        # File is attached to a loop device; log
+        LEVEL="err" MESSAGE="VM disk file ${VM_DISK} is attached to a loop device (see losetup -j ${DISK_PATH})." ozo-log
+        RETURN=1
+    fi
+    # Determine if qemu-img can't read the file (it also fails when a running QEMU holds the file's lock)
+    if ! INFO="$(qemu-img info -- "${DISK_PATH}" 2>&1)"
+    then
+        # File can't be inspected; log and return
+        LEVEL="err" MESSAGE="Unable to inspect VM disk file ${VM_DISK} with qemu-img (it may be in use): ${INFO//$'\n'/ }" ozo-log
+        return 1
+    fi
+    # Determine if the file is not in qcow2 format
+    if ! grep -qx 'file format: qcow2' <<< "${INFO}"
+    then
+        # File is not qcow2; log
+        LEVEL="err" MESSAGE="VM disk file ${VM_DISK} is not a qcow2 image." ozo-log
+        RETURN=1
+    fi
+    # Determine if the file has a backing file or an external data file
+    if grep -qE '^backing file:|^[[:space:]]*data file:' <<< "${INFO}"
+    then
+        # File refers to another file; log
+        LEVEL="err" MESSAGE="VM disk file ${VM_DISK} has a backing file or an external data file; use a standalone qcow2 image." ozo-log
+        RETURN=1
+    fi
+    # Return
+    return ${RETURN}
 }
 
 function ozo-virt-install-check-configuration-file {
@@ -286,10 +467,10 @@ function ozo-virt-install-guest-exists {
 
 function ozo-virt-install-check-disk {
     # Function   : ozo-virt-install-check-disk
-    # Description: Refuses a VM_DISK that is in use: mounted or used as swap (itself or a partition), held by another device (LVM, dm-crypt, RAID or multipath on top), an LVM physical volume or RAID member, or a disk of another guest. Returns 0 (TRUE) if the disk is free and 1 (FALSE) if not.
+    # Description: Refuses a VM_DISK block device that is in use: mounted or used as swap (itself or a partition), held by another device (LVM, dm-crypt, RAID or multipath on top), an LVM physical volume or RAID member, or a disk of another guest. Returns 0 (TRUE) if the disk is free and 1 (FALSE) if not.
 
     # Control variables
-    local RETURN=0 DEVICE LINES GUEST SOURCE
+    local RETURN=0 DEVICE LINES
     # Resolve VM_DISK to its device
     DEVICE="$(readlink -f -- "${VM_DISK}")"
     # Determine if lsblk can't list the mount points of the device and its partitions
@@ -334,30 +515,12 @@ function ozo-virt-install-check-disk {
         LEVEL="err" MESSAGE="VM disk device ${VM_DISK} is a ${BASH_REMATCH[1]} (part of an LVM volume group or RAID array)." ozo-log
         RETURN=1
     fi
-    # Determine if the guests can't be listed
-    if ! LINES="$(ozo-virt-install-list-guests)"
+    # Determine if another guest uses the device, or the guests can't be listed
+    if ! ozo-virt-install-check-disk-guests "${DEVICE}" "device"
     then
-        # Guests can't be listed; log and return
-        LEVEL="err" MESSAGE="Unable to list the existing guests." ozo-log
-        return 1
+        # Device is used by another guest, or the guests can't be listed; set return
+        RETURN=1
     fi
-    # Iterate over the guests to find any that uses the device
-    while read -r GUEST
-    do
-        # Skip blank names
-        [[ -n "${GUEST}" ]] || continue
-        # Iterate over the guest's disk sources
-        while read -r SOURCE
-        do
-            # Determine if the source is this device
-            if [[ "${SOURCE}" == /* && "$(readlink -f -- "${SOURCE}")" == "${DEVICE}" ]]
-            then
-                # Device is used by this guest; log
-                LEVEL="err" MESSAGE="VM disk device ${VM_DISK} is used by guest ${GUEST}." ozo-log
-                RETURN=1
-            fi
-        done < <(virsh domblklist --details "${GUEST}" 2> /dev/null | awk 'NR > 2 { print $4 }')
-    done <<< "${LINES}"
     # Return
     return ${RETURN}
 }
@@ -412,16 +575,46 @@ function ozo-virt-install-validate-configuration {
                 # Values are not well formed; set return
                 RETURN=1
             fi
+            # Set the default disk type (a block device, as in every release) and disk details
+            DISK_TYPE="block"
+            DISK_PATH="${VM_DISK:-}"
+            DISK_CREATE=0
             # Determine if the VM_DISK variable is defined
             if [[ -n "${VM_DISK:-}" ]]
             then
-                # Variable is defined; determine if the device exists
-                if ! ozo-virt-install-is-block-device "${VM_DISK}"
+                # Variable is defined; determine if it is a block device
+                if ozo-virt-install-is-block-device "${VM_DISK}"
                 then
+                    # VM_DISK is a block device; determine if a disk size is set, which applies only to qcow2 files
+                    if [[ -n "${VM_DISK_SIZE:-}" ]]
+                    then
+                        # Size is set; log
+                        LEVEL="err" MESSAGE="VM_DISK_SIZE applies only to qcow2 disk files, but VM_DISK ${VM_DISK} is a block device; remove VM_DISK_SIZE." ozo-log
+                        RETURN=1
+                    fi
+                # VM_DISK is not a block device; determine if it names a qcow2 disk file
+                elif [[ "${VM_DISK}" == *.qcow2 ]]
+                then
+                    # VM_DISK names a qcow2 disk file; determine if its path is not acceptable
+                    DISK_TYPE="file"
+                    if ! ozo-virt-install-check-disk-file-path
+                    then
+                        # Path is not acceptable; set return
+                        RETURN=1
+                    fi
+                else
                     # Device does not exist; log
                     LEVEL="err" MESSAGE="VM disk device ${VM_DISK} does not exist." ozo-log
                     RETURN=1
                 fi
+            fi
+            # Set default value for BOOT_OPTION (the firmware virt-install chooses, BIOS with virt-install 5.1, with a boot menu)
+            BOOT_OPTION="menu=on"
+            # Determine if VM_BOOT asks for UEFI firmware (there is no "bios" value: libvirt on EL10 has no SeaBIOS firmware description, so virt-install's firmware=bios fails there)
+            if [[ "${VM_BOOT:-}" == "uefi" ]]
+            then
+                # VM_BOOT asks for UEFI firmware; set BOOT_OPTION
+                BOOT_OPTION="uefi,menu=on"
             fi
             # Set default value for MAC_OPTION
             MAC_OPTION=""
@@ -433,8 +626,15 @@ function ozo-virt-install-validate-configuration {
             fi
             # Control variables
             local BINARY MISSINGBINARY=0
+            local -a BINARIES=(virsh virt-install systemctl lsblk logger)
+            # Determine if the disk is a qcow2 file, which needs qemu-img and losetup to inspect
+            if [[ "${DISK_TYPE}" == "file" ]]
+            then
+                # Disk is a qcow2 file; add qemu-img and losetup to the required binaries
+                BINARIES+=(qemu-img losetup)
+            fi
             # Iterate over the required binaries
-            for BINARY in virsh virt-install systemctl lsblk logger
+            for BINARY in "${BINARIES[@]}"
             do
                 # Determine if the required binary is not present
                 if ! command -v "${BINARY}" > /dev/null 2>&1
@@ -469,10 +669,15 @@ function ozo-virt-install-validate-configuration {
                             RETURN=1
                             ;;
                     esac
-                    # Determine if everything is still valid and the disk is in use
-                    if [[ "${RETURN}" == 0 ]] && ! ozo-virt-install-check-disk
+                    # Determine if everything is still valid and the disk file is in use or unsafe
+                    if [[ "${RETURN}" == 0 && "${DISK_TYPE}" == "file" ]] && ! ozo-virt-install-check-disk-file
                     then
-                        # Disk is in use; set return
+                        # Disk file is in use or unsafe; set return
+                        RETURN=1
+                    # ElseIf determine if everything is still valid and the block device is in use
+                    elif [[ "${RETURN}" == 0 && "${DISK_TYPE}" == "block" ]] && ! ozo-virt-install-check-disk
+                    then
+                        # Block device is in use; set return
                         RETURN=1
                     fi
                 fi
@@ -496,25 +701,34 @@ function ozo-virt-install {
     # Description: Performs the virt-install for a given configuration. Returns 0 (TRUE) if the virt-install succeeds and 1 (FALSE) if it fails.
 
     # Control variables
-    local RETURN=0 ERRFILE LINE
+    local RETURN=0 ERRFILE LINE DISK_OPTION
     local -a ARGS
     # Determine if the configuration validates
     if ozo-virt-install-validate-configuration
     then
         # Configuration validates; log
         LEVEL="info" MESSAGE="Configuration validates. Attempting to virt-install ${VM_HOSTNAME}." ozo-log
+        # Set the disk option: a block device as it is, or a qcow2 file (created with VM_DISK_SIZE GiB if it doesn't exist yet)
+        DISK_OPTION="path=${VM_DISK}"
+        if [[ "${DISK_TYPE}" == "file" && "${DISK_CREATE}" == 1 ]]
+        then
+            DISK_OPTION="path=${DISK_PATH},size=${VM_DISK_SIZE},format=qcow2"
+        elif [[ "${DISK_TYPE}" == "file" ]]
+        then
+            DISK_OPTION="path=${DISK_PATH},format=qcow2"
+        fi
         # Build the virt-install arguments, one array element per argument
         ARGS=(
             --name "${VM_HOSTNAME}"
             --memory "${VM_MEMORY}"
             --vcpus "${VM_CPUS}"
             --location "${OS_LOCATION}"
-            --disk "path=${VM_DISK}"
+            --disk "${DISK_OPTION}"
             --network "network=${KVM_NETWORK},model=${KVM_NETDEV_MODEL}${MAC_OPTION}"
             --noautoconsole
             --extra-args "inst.ks=${OS_KICKSTART} inst.text console=ttyS0,115200n8 ip=${VM_IP}::${VM_GATEWAY}:${VM_NETMASK}:${VM_HOSTNAME}:${VM_NETDEV}:none nameserver=${VM_NAMESERVER}"
             --graphics none
-            --boot menu=on
+            --boot "${BOOT_OPTION}"
         )
         # Determine if an optional CPU model is set (for example host-passthrough,disable=tsc-deadline for nested KVM)
         if [[ -n "${VM_CPU:-}" ]]
@@ -567,6 +781,17 @@ function ozo-virt-install {
                 then
                     # Undefine failed; log
                     LEVEL="err" MESSAGE="Unable to undefine the partly created guest ${VM_HOSTNAME}; remove it with virsh undefine." ozo-log
+                fi
+            fi
+            # Remove a disk file this run created (it did not exist before), unless a guest still uses it
+            if [[ "${DISK_TYPE}" == "file" && "${DISK_CREATE}" == 1 && -f "${DISK_PATH}" ]] && ozo-virt-install-check-disk-guests "${DISK_PATH}" "file"
+            then
+                # File was created by this run and is unused; log and determine if removing it fails
+                LEVEL="warning" MESSAGE="Removing the disk file ${DISK_PATH} this run created." ozo-log
+                if ! rm -f -- "${DISK_PATH}"
+                then
+                    # Removal failed; log
+                    LEVEL="err" MESSAGE="Unable to remove the disk file ${DISK_PATH}; remove it by hand." ozo-log
                 fi
             fi
         fi

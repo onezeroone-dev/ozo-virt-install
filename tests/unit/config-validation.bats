@@ -69,7 +69,8 @@ setup() {
         'OS_KICKSTART=https://example.com/ks.cfg inst.sshd' 'VM_MAC=52:54:00:01:01:01,model=e1000' \
         'VM_MAC=zz:54:00:01:01:01' 'VM_MEMORY=lots' 'VM_MEMORY=0' 'VM_CPUS=2 --boot' \
         'KVM_NETWORK=default,mac=52:54:00:00:00:01' 'KVM_NETDEV_MODEL=virtio x' \
-        "VM_DISK=${BLOCKDEV},cache=none" 'VM_CPU=host passthrough' 'VM_OSINFO=alma linux10'
+        "VM_DISK=${BLOCKDEV},cache=none" 'VM_CPU=host passthrough' 'VM_OSINFO=alma linux10' \
+        'VM_BOOT=efi' 'VM_BOOT=uefi,menu=off' 'VM_BOOT=UEFI'
     do
         : > "${CALLS}"
         ozo_write_config "${bad}"
@@ -80,10 +81,25 @@ setup() {
     done
 }
 
+@test "VI-5: a VM_DISK_SIZE that isn't a whole number of GiB is refused" {
+    # A qcow2 disk file, so the size check itself is reached (a block device is refused earlier, for having any size at all)
+    local bad
+    for bad in '0' '20G' '20,sparse=no' '020'
+    do
+        : > "${CALLS}"
+        ozo_write_config VM_DISK="${IMAGES}/guest1.qcow2" VM_DISK_SIZE="${bad}"
+        run "${SCRIPT}" "${CONF}"
+        assert_failure 1
+        refute_called "virt-install ["
+        assert_called "VM_DISK_SIZE '${bad}' must be a whole number of GiB."
+    done
+}
+
 @test "VI-5: valid variants still pass" {
     local good
     for good in 'VM_NETMASK=24' 'VM_NAMESERVER=2606:4700:4700::1111' 'VM_HOSTNAME=web01.example.com' \
-        'VM_HOSTNAME=a' 'VM_MEMORY=4096' 'VM_CPUS=4' 'VM_MAC=52:54:00:AB:cd:01' 'KVM_NETWORK=br0'
+        'VM_HOSTNAME=a' 'VM_MEMORY=4096' 'VM_CPUS=4' 'VM_MAC=52:54:00:AB:cd:01' 'KVM_NETWORK=br0' \
+        'VM_BOOT=uefi'
     do
         : > "${CALLS}"
         ozo_write_config "${good}"
@@ -152,8 +168,13 @@ setup() {
 }
 
 @test "the real block-device check refuses a regular file, a character device and a missing path" {
-    local path
-    for path in "${BLOCKDEV}" /dev/null "${BATS_TEST_TMPDIR}/missing"
+    # A dedicated regular file, not ${BLOCKDEV}: that is a real device when OZO_VI_TEST_BLOCKDEV is set
+    local path regular="${BATS_TEST_TMPDIR}/regular-file"
+    # The function must exist, or every call below would fail with "command not found" and pass hollowly
+    run bash -c 'source "$1" && declare -F ozo-virt-install-is-block-device' _ "${SCRIPT_UNDER_TEST}"
+    assert_success
+    : > "${regular}"
+    for path in "${regular}" /dev/null "${BATS_TEST_TMPDIR}/missing"
     do
         run bash -c 'source "$1" && ozo-virt-install-is-block-device "$2"' _ "${SCRIPT_UNDER_TEST}" "${path}"
         assert_failure

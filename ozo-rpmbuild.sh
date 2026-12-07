@@ -12,7 +12,7 @@ set -euo pipefail
 
 # Set variables
 NAME="ozo-virt-install"
-VERSION="1.1.0"
+VERSION="2.0.0"
 ARCH="noarch"
 PKRELE="1"
 TOPDIR="${OZO_RPMBUILD_TOPDIR:-/srv/rpmbuild}"

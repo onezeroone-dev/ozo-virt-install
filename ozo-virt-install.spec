@@ -1,5 +1,5 @@
 Name:      ozo-virt-install
-Version:   1.1.0
+Version:   2.0.0
 Release:   1%{?dist}
 Summary:   Assists with virtual server deployment using virt-install
 BuildArch: noarch
@@ -15,6 +15,8 @@ Requires:  /usr/bin/virsh
 Requires:  systemd
 Requires:  util-linux
 Requires:  virt-install
+# qemu-img inspects existing qcow2 disk files
+Requires:  qemu-img
 Recommends: libvirt-daemon-kvm
 
 %description
@@ -30,6 +32,8 @@ define and start a guest (domain) on a Linux KVM host.
 %install
 install -D -p -m 0644 ozo-virt-install-guest-example.conf %{buildroot}%{_sysconfdir}/ozo-virt-install.conf.d/ozo-virt-install-guest-example.conf
 install -D -p -m 0700 ozo-virt-install.sh %{buildroot}%{_sbindir}/ozo-virt-install.sh
+# The command without .sh, as a relative symbolic link; the .sh name keeps working
+ln -s ozo-virt-install.sh %{buildroot}%{_sbindir}/ozo-virt-install
 
 %files
 %license LICENSE
@@ -37,9 +41,10 @@ install -D -p -m 0700 ozo-virt-install.sh %{buildroot}%{_sbindir}/ozo-virt-insta
 %dir %attr(0750,root,root) %{_sysconfdir}/ozo-virt-install.conf.d
 %config(noreplace) %attr(0644,root,root) %{_sysconfdir}/ozo-virt-install.conf.d/ozo-virt-install-guest-example.conf
 %attr(0700,root,root) %{_sbindir}/ozo-virt-install.sh
+%{_sbindir}/ozo-virt-install
 
 %changelog
-* Sun Dec 06 2026 One Zero One RPM Manager <repositories@onezeroone.dev> - 1.1.0-1
+* Mon Dec 07 2026 One Zero One RPM Manager <repositories@onezeroone.dev> - 2.0.0-1
 - Security: refuse a guest name that already exists; clean up only a guest
   this run created (1.0.x could destroy an existing guest of the same name)
 - Security: the example installs over HTTPS; change http:// to https:// in
@@ -53,6 +58,11 @@ install -D -p -m 0700 ozo-virt-install.sh %{buildroot}%{_sbindir}/ozo-virt-insta
   the virtqemud, virtnetworkd and virtstoraged sockets there instead
 - New optional settings VM_CPU (virt-install --cpu) and VM_OSINFO
   (virt-install --osinfo)
+- New optional setting VM_BOOT="uefi" gives the guest UEFI firmware
+- VM_DISK may name a qcow2 file under /var/lib/libvirt/images, created with
+  the new VM_DISK_SIZE (GiB) if missing; files in use are refused
+- New command name /usr/sbin/ozo-virt-install, a symbolic link to
+  ozo-virt-install.sh, which keeps working
 - Example uses the libvirt default network and the
   ozo-almalinux-10-guest-ks.cfg kickstart
 - Declare dependencies, license GPL-2.0-only, own the configuration directory
