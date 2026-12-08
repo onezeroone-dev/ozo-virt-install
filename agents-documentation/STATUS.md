@@ -2,7 +2,7 @@
 
 Last handoff: 2026-12-07
 
-Version **2.0.0** is finished on `development`, not merged or released. It
+Version **2.0.0** was released on 2026-12-07 ([v2.0.0](https://github.com/onezeroone-dev/ozo-virt-install/releases/tag/v2.0.0); PR #3, 20ff587). It
 was prepared as 1.1.0; the human renumbered it 2.0.0 on 2026-12-07 (D8).
 Existing configurations keep working.
 
@@ -31,19 +31,28 @@ test passes on EL9 and EL10.
 
 ## Blocker
 
-None. Release waits on the human (steps 1 and 2).
+None. The RPM build waits on the human (steps 1 and 2).
 
 ## Next steps
 
+0. **Release 2.0.1** with `merge-release` (the human approved the fix and
+   the version on 2026-12-07; drafts go to the human first). Then the human
+   pulls `main` on both RPMBuild VMs, runs `./ozo-rpmbuild.sh`, and
+   publishes; the human also refreshes `ozo-rpmbuild/SPECS/ozo-virt-install.spec`.
+   **2.0.1 (2026-12-07, D10):** the published 2.0.0 RPM had 0775
+   `/usr/share/doc/ozo-virt-install` and `/usr/share/licenses/ozo-virt-install`, caused by the build
+   hosts' deliberate default ACL on `/srv/rpmbuild`. Fixed with
+   `%defattr(-,root,root,0755)`; `ozo-rpmbuild.sh` now also lints the built
+   RPM (filters in `ozo-virt-install.rpmlintrc`, each deliberate); the package test
+   applies a default ACL as a regression test. **Contesta 2026-12-07: Green
+   and sound**: unit 100/100 on ozo-lab-alma10 and ozo-lab-debian13,
+   package test 70 checks on EL10 and EL9; the tests fail on 2.0.0 and on 2.0.1 without `%defattr`;
+   the built-RPM lint stops the build before signing.
 1. **Kickstart fix:** merged to ozo-kickstart-library's `main` on
    2026-12-07 (PR #3). Wait for the human to confirm the web server has
    pulled it; until then the published guest kickstart works only with
    `VM_BOOT="uefi"`.
-2. **Release:** run `merge-release` (2.0.0), then build on both RPMBuild
-   hosts with `bash ozo-rpmbuild.sh` (first real signing run: watch it).
-   Release notes: EL10 configs need `VM_OSINFO="almalinux10"` (they never
-   worked under 1.0.1 without it, so say so plainly); switch `OS_LOCATION`
-   and `OS_KICKSTART` to `https://`; configuration files must be root-owned.
+2. **Done 2026-12-07:** the human built the 2.0.0 RPMs on both RPMBuild VMs (pull `main`, `./ozo-rpmbuild.sh`; not from a release tarball) and published them.
 3. **Linny, small (Contesta's finding 9):** in qcow2 mode the live full
    install only checks the file size; assert `/boot/efi` through
    `virsh domfsinfo` when `OZO_VI_BOOT=uefi`.

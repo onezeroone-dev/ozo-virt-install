@@ -1,5 +1,5 @@
 Name:      ozo-virt-install
-Version:   2.0.0
+Version:   2.0.1
 Release:   1%{?dist}
 Summary:   Assists with virtual server deployment using virt-install
 BuildArch: noarch
@@ -36,6 +36,8 @@ install -D -p -m 0700 ozo-virt-install.sh %{buildroot}%{_sbindir}/ozo-virt-insta
 ln -s ozo-virt-install.sh %{buildroot}%{_sbindir}/ozo-virt-install
 
 %files
+# Set default attributes so the doc and licence directories are 0755; a default ACL on the build tree would otherwise make them 0775
+%defattr(-,root,root,0755)
 %license LICENSE
 %doc README.md CHANGELOG.md
 %dir %attr(0750,root,root) %{_sysconfdir}/ozo-virt-install.conf.d
@@ -44,6 +46,9 @@ ln -s ozo-virt-install.sh %{buildroot}%{_sbindir}/ozo-virt-install
 %{_sbindir}/ozo-virt-install
 
 %changelog
+* Mon Dec 07 2026 One Zero One RPM Manager <repositories@onezeroone.dev> - 2.0.1-1
+- Package: set the documentation and licence directories to mode 0755, even
+  when the build tree has a default ACL (rpmlint non-standard-dir-perm).
 * Mon Dec 07 2026 One Zero One RPM Manager <repositories@onezeroone.dev> - 2.0.0-1
 - Security: refuse a guest name that already exists; clean up only a guest
   this run created (1.0.x could destroy an existing guest of the same name)

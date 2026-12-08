@@ -1,0 +1,9 @@
+# rpmlint filters for ozo-virt-install, used by ozo-rpmbuild.sh (rpmlint --file, which rpmlint 1.x on EL9 and 2.x on EL10 both accept).
+# Each filter is a deliberate choice, not a silenced mistake.
+
+# The script and the guest configuration directory are restricted to root on
+# purpose: the script runs only as root and installs guests onto host disks,
+# and it runs the configuration files it sources as root.
+addFilter("non-standard-executable-perm /usr/sbin/ozo-virt-install.sh 700")
+addFilter("non-readable /usr/sbin/ozo-virt-install.sh 700")
+addFilter("non-standard-dir-perm /etc/ozo-virt-install.conf.d 750")
