@@ -35,9 +35,10 @@ None. Release waits on the human (steps 1 and 2).
 
 ## Next steps
 
-1. **Publish the kickstart fix first:** merge ozo-kickstart-library's
-   `development` to `main` (that publishes it). Until then the published
-   `ozo-almalinux-10-guest-ks.cfg` works only with `VM_BOOT="uefi"`.
+1. **Kickstart fix:** merged to ozo-kickstart-library's `main` on
+   2026-12-07 (PR #3). Wait for the human to confirm the web server has
+   pulled it; until then the published guest kickstart works only with
+   `VM_BOOT="uefi"`.
 2. **Release:** run `merge-release` (2.0.0), then build on both RPMBuild
    hosts with `bash ozo-rpmbuild.sh` (first real signing run: watch it).
    Release notes: EL10 configs need `VM_OSINFO="almalinux10"` (they never
