@@ -104,3 +104,16 @@ supersedes the old one, and note that in the old entry.
   working, so operators aren't alarmed.
 - **Revisit if:** Never expected for this release; later releases go back to
   the patch and minor rules.
+
+## D9: The kickstart decides the installed guest's network; keep "Upgrading to 2.0.0" (2026-12-07)
+
+- **Decision (the human, 2026-12-07):** it is fine for the kickstart's
+  contents to override the configuration file: the installed guest's
+  network and host name come from the kickstart (the library's guests use
+  DHCP and `almalinux`), and `VM_IP`/`VM_HOSTNAME` apply to the
+  installation only. The README states this. Commela's README section
+  "Upgrading to 2.0.0" stays.
+- **Alternatives:** carry the static address into the installed guest.
+- **Why:** the human's call.
+- **Revisit if:** operators need a static address in the installed guest
+  (a kickstart of their own can set it).

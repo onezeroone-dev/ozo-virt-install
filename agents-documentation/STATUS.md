@@ -57,9 +57,4 @@ None. Release waits on the human (steps 1 and 2).
 
 ## Open questions
 
-- The installed guest's network comes from the kickstart (DHCP, host name
-  `almalinux`), not `VM_IP`/`VM_HOSTNAME` (Verified 2026-12-07). Should the
-  guest kickstarts or ozo-virt-install carry the static address into the
-  installed system?
-- Commela added a short "Upgrading to 2.0.0" section to the README (it had
-  no upgrade note). Keep it?
+None. Answered by the human on 2026-12-07 (D9).
