@@ -2,7 +2,7 @@
 
 Last handoff: 2026-12-07
 
-Version **2.0.0** is finished on `development`, not merged or released. It
+Version **2.0.0** was released on 2026-12-07 ([v2.0.0](https://github.com/onezeroone-dev/ozo-virt-install/releases/tag/v2.0.0); PR #3, 20ff587). It
 was prepared as 1.1.0; the human renumbered it 2.0.0 on 2026-12-07 (D8).
 Existing configurations keep working.
 
@@ -31,7 +31,7 @@ test passes on EL9 and EL10.
 
 ## Blocker
 
-None. Release waits on the human (steps 1 and 2).
+None. The RPM build waits on the human (steps 1 and 2).
 
 ## Next steps
 
@@ -39,11 +39,10 @@ None. Release waits on the human (steps 1 and 2).
    2026-12-07 (PR #3). Wait for the human to confirm the web server has
    pulled it; until then the published guest kickstart works only with
    `VM_BOOT="uefi"`.
-2. **Release:** run `merge-release` (2.0.0), then build on both RPMBuild
-   hosts with `bash ozo-rpmbuild.sh` (first real signing run: watch it).
-   Release notes: EL10 configs need `VM_OSINFO="almalinux10"` (they never
-   worked under 1.0.1 without it, so say so plainly); switch `OS_LOCATION`
-   and `OS_KICKSTART` to `https://`; configuration files must be root-owned.
+2. **Build the RPMs:** download and extract the v2.0.0 release tarball on
+   each RPMBuild host (EL9 and EL10) and run `bash ozo-rpmbuild.sh` (first real
+   run of the rewritten script and its signing path: watch the first one).
+   Copy the spec to `~/Git/Orchestrator/ozo-rpmbuild/SPECS/`.
 3. **Linny, small (Contesta's finding 9):** in qcow2 mode the live full
    install only checks the file size; assert `/boot/efi` through
    `virsh domfsinfo` when `OZO_VI_BOOT=uefi`.
