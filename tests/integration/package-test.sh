@@ -10,6 +10,10 @@
 # passes, 1 otherwise.
 #
 # Inside the container the script is called again with --in-container.
+#
+# The new RPM is built in a tree with a group-writable default ACL as a
+# regression test: the ACL overrides rpmbuild's umask 022, so 0775 doc and
+# licence directories like those in 2.0.0 fail rpmlint and the mode checks.
 
 set -euo pipefail
 
@@ -35,13 +39,16 @@ in_container() {
     local dist rhel
     # rpmlint is in EPEL on EL10
     dnf -y -q install epel-release > /dev/null
-    dnf -y -q install rpm-build rpmlint tar gzip > /dev/null
+    dnf -y -q install rpm-build rpmlint tar gzip acl > /dev/null
     rhel="$(rpm -E '%{rhel}')"
     dist="$(rpm -E '%{?dist}')"
     echo "== EL${rhel} (${dist})"
 
-    # Build the new package with the real build script (unsigned)
+    # Build the new package with the real build script (unsigned), in a tree
+    # with a group-writable default ACL like the build hosts' /srv/rpmbuild
     cp -a "${new}" /root/new
+    mkdir -p "${top}"
+    setfacl -d -m u::rwx,g::rwx,o::rx "${top}"
     if ! OZO_RPMBUILD_TOPDIR="${top}" OZO_RPMBUILD_NOSIGN=1 bash /root/new/ozo-rpmbuild.sh > /root/build.log 2>&1
     then
         cat /root/build.log
@@ -84,6 +91,10 @@ in_container() {
         newver="$(sed -n 's/^Version: *//p' /root/new/ozo-virt-install.spec)"
         check "the new script is installed (version ${newver})" grep -qx "# Version    : ${newver}" /usr/sbin/ozo-virt-install.sh
         check "dependencies were pulled in" rpm -q virt-install libvirt-client util-linux qemu-img
+        check "documentation directory is 0755 root:root after the upgrade" \
+            test "$(stat -c '%a:%U:%G' /usr/share/doc/ozo-virt-install)" = 755:root:root
+        check "licence directory is 0755 root:root after the upgrade" \
+            test "$(stat -c '%a:%U:%G' /usr/share/licenses/ozo-virt-install)" = 755:root:root
         check "erase" dnf -y -q remove ozo-virt-install
         check "erase kept the operator's own guest config" test -f "${conf}/mine.conf"
         check "erase saved the edited example as .rpmsave" test -f "${conf}/ozo-virt-install-guest-example.conf.rpmsave"
@@ -99,6 +110,10 @@ in_container() {
         test "$(rpm -qf "${conf}")" = "$(rpm -q ozo-virt-install)" -a "$(stat -c '%a' "${conf}")" = 750
     check "example is %config(noreplace)" sh -c "rpm -qc ozo-virt-install | grep -qx ${conf}/ozo-virt-install-guest-example.conf"
     check "LICENSE is packaged as %license" sh -c "rpm -qL ozo-virt-install | grep -q LICENSE"
+    check "documentation directory is 0755 root:root" \
+        test "$(stat -c '%a:%U:%G' /usr/share/doc/ozo-virt-install)" = 755:root:root
+    check "licence directory is 0755 root:root" \
+        test "$(stat -c '%a:%U:%G' /usr/share/licenses/ozo-virt-install)" = 755:root:root
     check "rpm -V passes" rpm -V ozo-virt-install
     # Run with no arguments: must fail with exit 1 and the usage message
     local rc=0 out

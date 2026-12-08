@@ -2,6 +2,13 @@
 
 Newest first. Use 3–6 lines per session.
 
+## 2026-12-07 (2.0.1: doc-directory modes)
+
+Agents: the consultant (coordination, handoff), Linny (fix, built-RPM lint, regression test), Commela (wording), Contesta (official run and audit).
+
+- The published 2.0.0 RPM had 0775 doc and licence directories (default ACL on the build hosts' `/srv/rpmbuild`); rpmlint missed it because only the spec was linted. Fixed as ozo-rdiff-backup 2.0.1 did (D10); version 2.0.1.
+- Contesta: Green and sound (unit 100/100; package test 70 checks on EL10 and EL9).
+
 ## 2026-12-07 (release 2.0.0)
 
 Agents: the consultant (merge-release).

@@ -147,7 +147,7 @@ To run the unit tests against another copy of the script, for example an earlier
 OZO_VI_UNDER_TEST=/path/to/old/ozo-virt-install.sh OZO_VI_TEST_BLOCKDEV=/dev/sda bats tests/unit/
 ```
 
-The integration tests run only when asked (set `OZO_VI_INTEGRATION=1`; once it's set, a missing prerequisite such as not being `root` is a failure, not a skip). As `root` on a disposable KVM host with internet access, `tests/integration/live-kvm.bats` creates a real guest (named `ozotest-vi-*`, on a loop device it creates) and removes it afterwards; `tests/integration/package-test.sh` builds, installs, upgrades and removes the RPM in AlmaLinux 9 and 10 containers with podman:
+The integration tests run only when asked (set `OZO_VI_INTEGRATION=1`; once it's set, a missing prerequisite such as not being `root` is a failure, not a skip). As `root` on a disposable KVM host with internet access, `tests/integration/live-kvm.bats` creates a real guest (named `ozotest-vi-*`, on a loop device it creates) and removes it afterwards; `tests/integration/package-test.sh` builds, installs, upgrades and removes the RPM in AlmaLinux 9 and 10 containers with podman. It builds the RPM in a tree with a group-writable default ACL (access control list), as the build hosts have, and checks that the documentation and licence directories still come out mode 0755; it installs `setfacl` (the `acl` package) in the containers itself:
 
 ```bash
 OZO_VI_INTEGRATION=1 bats tests/integration/live-kvm.bats

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Script Name: ozo-virt-install.sh
-# Version    : 2.0.0
+# Version    : 2.0.1
 # Description: This script assists with virtual server deployment using virt-install to define and start a guest (domain) on a Linux KVM host.
 # Usage      : /usr/sbin/ozo-virt-install.sh /path/to/guest.conf
 # Author     : Andy Lievertz <alievertz@onezeroone.dev>
