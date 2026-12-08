@@ -35,6 +35,15 @@ None. The RPM build waits on the human (steps 1 and 2).
 
 ## Next steps
 
+0. **rpmlint will likely stop the RPM build (found 2026-12-07 in
+   ozo-rdiff-backup 2.0.1):** this spec has `%doc`/`%license` but no
+   `%defattr(-,root,root,0755)`, so on a build tree with a default ACL the
+   doc and licence directories come out 0775 and rpmlint errors with
+   `non-standard-dir-perm`. Fix as ozo-rdiff-backup D9 (add `%defattr` at
+   the top of `%files`, patch bump, regression test in the package test),
+   if the human wants it. Also: the human builds by pulling `main` and
+   running `./ozo-rpmbuild.sh`, not from a release tarball.
+
 1. **Kickstart fix:** merged to ozo-kickstart-library's `main` on
    2026-12-07 (PR #3). Wait for the human to confirm the web server has
    pulled it; until then the published guest kickstart works only with
